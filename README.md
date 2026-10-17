@@ -55,11 +55,33 @@ burn one, and an existing document is never overwritten silently.
 npm run sheet -- --items 12          # preview a long sheet, --page N to paginate
 npm run new   -- draft.yaml          # write a record from a yaml draft (--dry to check)
 npm run pdf   -- 2026/2026-0001\ -\ Acme\ s.r.o..md
+npm run ui    -- --port 3000         # the dashboard
 npm run mcp                          # the MCP server on stdio
 npm run typecheck
 ```
 
 `npm run pdf` defaults `--profile` to `~/TUNG/FAKTURY/profile.yaml`.
+
+## Dashboard
+
+```sh
+npm run ui -- --port 3000 --data ~/TUNG/FAKTURY
+```
+
+A terminal-styled page over the same data: totals for the year and all time,
+what is outstanding and how late, a per-currency 12-month chart drawn as an SVG
+(and available as text), a breakdown by status and by client, and every invoice
+with its sheet, its PDF and a drift check.
+
+The process is **strictly read-only**. Drafting and rendering are the tools' job,
+so this can be pointed at the live data folder without any risk of it writing
+something you did not ask for — even a PDF viewed before it exists is rendered in
+memory and written nowhere.
+
+Amounts are summed in integer minor units and only formatted at the very edge,
+and **currencies are never added together**: a EUR invoice is reported as EUR.
+The month series is contiguous, so a month with no invoices is a zero rather than
+a hole, because a chart with gaps lies about the shape of the year.
 
 ## Where things live
 
@@ -68,9 +90,10 @@ npm run typecheck
   src/core/     schema · numbering · money · totals · labels · profile
   src/layout/   the sheet engine: box, metrics, pagination (+ golden snapshots)
   src/render/   model · markdown · html/css · chrome→pdf · logo
-  src/invoice/  the data repo: layout on disk, numbering, overview
+  src/invoice/  the data repo: layout on disk, numbering, overview, monthly summary
   src/mcp/      the stdio server and its tools
-  src/cli/      sheet · new · pdf · mcp
+  src/server/   the dashboard: fastify routes, templates, hand-rolled charts
+  src/cli/      sheet · new · pdf · ui · mcp
   opencode/     the skill and the /invoice command (installed by the script)
 
 ~/TUNG/FAKTURY/                   # the data repo: carries IČO and IBAN
@@ -111,6 +134,8 @@ with the totals and the payment block on the last page.
 
 ## Not built yet
 
-The CLIs cover drafting and rendering; the web UI (monthly charts), the Docker
-deployment on the Proxmox host with git sync and restic backups, and the extras
-(dunning letters, recurring retainers, Pohoda/ISDOC export) are still ahead.
+The dashboard runs locally and is read-only; containerising it for the Proxmox
+host with git sync and restic backups, and the extras (dunning letters, recurring
+retainers, Pohoda/ISDOC export), are still ahead. There is also no way yet to
+change an invoice's status after drafting — for now edit `status:` in the record
+and re-render.

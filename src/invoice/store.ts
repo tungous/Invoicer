@@ -183,41 +183,91 @@ export interface Overview {
   issues: StoreIssue[];
 }
 
+/**
+ * One document reduced to what a dashboard needs: the exact total as minor
+ * units, so nothing downstream has to parse a formatted string back.
+ */
+export interface RecordSummary {
+  number: string;
+  path: string;
+  year: number;
+  sequence: number;
+  issued: string;
+  due: string;
+  status: string;
+  type: string;
+  client: string;
+  currency: string;
+  /** exact total, in minor units */
+  minor: bigint;
+  /** the same total as a decimal string, for display */
+  total: string;
+}
+
+export function recordSummaries(root: string): {
+  records: RecordSummary[];
+  issues: StoreIssue[];
+} {
+  const { documents, issues } = listing(root);
+  const records: RecordSummary[] = [];
+  for (const doc of documents) {
+    try {
+      const fm = doc.frontMatter;
+      const rawTotal = (fm.totals as { total_due?: string } | undefined)?.total_due ?? '0';
+      const exact: Dec = dec(String(rawTotal));
+      records.push({
+        number: doc.number,
+        path: doc.path,
+        year: doc.year,
+        sequence: doc.sequence,
+        issued: String(fm.issued ?? ''),
+        due: String(fm.due ?? ''),
+        status: String(fm.status ?? 'draft'),
+        type: String(fm.type ?? 'invoice'),
+        client: (fm.client as { name?: string } | undefined)?.name ?? '?',
+        currency: String(fm.currency ?? 'CZK'),
+        minor: decToMinor(exact, 2),
+        total: decToFixed(exact, 2),
+      });
+    } catch (err) {
+      issues.push({ path: doc.path, message: (err as Error).message });
+    }
+  }
+  return { records, issues };
+}
+
 /** Exact per-currency totals over the listed documents, with no float maths. */
 export function overview(root: string, opts: { year?: number; status?: string } = {}): Overview {
-  const { documents, issues } = listing(root);
-  const kept = documents.filter(
-    (d) => (opts.year === undefined || d.year === opts.year) && (opts.status === undefined || d.frontMatter.status === opts.status),
+  const { records, issues } = recordSummaries(root);
+  const kept = records.filter(
+    (r) =>
+      (opts.year === undefined || r.year === opts.year) &&
+      (opts.status === undefined || r.status === opts.status),
   );
 
   const minorByCurrency = new Map<string, bigint>();
-  const invoices: ListedInvoice[] = [];
-  for (const doc of kept) {
-    const fm = doc.frontMatter;
-    const currency = String(fm.currency ?? 'CZK');
-    const rawTotal = (fm.totals as { total_due?: string } | undefined)?.total_due ?? '0';
-    const exact: Dec = dec(String(rawTotal));
-    minorByCurrency.set(currency, (minorByCurrency.get(currency) ?? 0n) + decToMinor(exact, 2));
-    const client = (fm.client as { name?: string } | undefined)?.name ?? '?';
-    invoices.push({
-      number: doc.number,
-      path: doc.path,
-      issued: String(fm.issued ?? ''),
-      due: String(fm.due ?? ''),
-      status: String(fm.status ?? 'draft'),
-      client,
-      currency,
-      total: decToFixed(exact, 2),
-      type: String(fm.type ?? 'invoice'),
-    });
+  for (const record of kept) {
+    minorByCurrency.set(record.currency, (minorByCurrency.get(record.currency) ?? 0n) + record.minor);
   }
+
+  const invoices: ListedInvoice[] = kept.map((r) => ({
+    number: r.number,
+    path: r.path,
+    issued: r.issued,
+    due: r.due,
+    status: r.status,
+    client: r.client,
+    currency: r.currency,
+    total: r.total,
+    type: r.type,
+  }));
 
   const totals: Record<string, string> = {};
   for (const [currency, minor] of minorByCurrency) {
     totals[currency] = formatMinor(minor, currency, { locale: localeFor('cs', currency), decimals: 2 });
   }
 
-  const years = [...new Set(documents.map((d) => d.year))].sort();
+  const years = [...new Set(records.map((r) => r.year))].sort();
   return { count: kept.length, years, totals, invoices, issues };
 }
 
