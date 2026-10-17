@@ -94,15 +94,21 @@ export interface InvoiceDocument {
   body: string;
 }
 
-export function parseInvoiceDocument(text: string, opts: ParseOptions = {}): InvoiceDocument {
+/** Split a document into its YAML front matter and the body that follows. */
+function splitFrontMatter(text: string): { data: Record<string, unknown>; body: string } {
   const fm = FRONT_MATTER_RE.exec(text);
   if (!fm) throw new Error('document has no YAML front matter');
-  const frontMatter = parseYaml(fm[1]) as Record<string, unknown>;
-  return {
-    invoice: parseInvoice(frontMatter, opts),
-    frontMatter,
-    body: text.slice(fm[0].length),
-  };
+  return { data: parseYaml(fm[1]) as Record<string, unknown>, body: text.slice(fm[0].length) };
+}
+
+/** Front matter on its own, without validating it as an invoice. */
+export function frontMatterOf(text: string): Record<string, unknown> {
+  return splitFrontMatter(text).data;
+}
+
+export function parseInvoiceDocument(text: string, opts: ParseOptions = {}): InvoiceDocument {
+  const { data, body } = splitFrontMatter(text);
+  return { invoice: parseInvoice(data, opts), frontMatter: data, body };
 }
 
 export function sheetBody(pages: readonly string[]): string {
