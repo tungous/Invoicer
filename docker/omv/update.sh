@@ -3,11 +3,11 @@
 #
 #   sudo /srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/omv/update.sh
 #
-# Deliberately not a timer. The *data* syncs itself every five minutes because
-# data changes constantly and a stale dashboard is just annoying. The *code* is
-# something you change on purpose, and an unattended rebuild means a bad commit
-# can take the dashboard down while nobody is watching — on a service that is the
-# only place the books are readable. So this stays a thing you run.
+# Deliberately not automatic. The *data* follows a push on its own because a stale
+# dashboard is only annoying, and fixes itself the next time an invoice is written.
+# The *code* is something you change on purpose, and an unattended rebuild means a
+# bad commit can take the dashboard down while nobody is watching — on a service
+# that is the only place the books are readable. So this stays a thing you run.
 #
 # The compose file is OMV's: the plugin keeps stacks in /compose/<name>/, writes
 # <name>.yml from what you paste into its UI, and adds a compose.override.yml of
