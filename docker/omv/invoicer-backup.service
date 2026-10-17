@@ -1,0 +1,32 @@
+# Back up the FAKTURY data repo with restic.
+#
+# The repo is small and it is the only irreplaceable thing here: the app can be
+# rebuilt from git, but an invoice number, once written, is part of the books. So
+# every PDF is kept too, even though it can be regenerated — the point of a
+# backup is not to be clever about what can be recreated.
+#
+# Install: see docker/omv/backup.env.example, then
+#
+#   sudo cp invoicer-backup.service invoicer-backup.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now invoicer-backup.timer
+#
+# Run one now:  sudo systemctl start invoicer-backup.service
+# Check it:     journalctl -u invoicer-backup.service -n 40
+# Restore:      see the drill in docker/README.md
+
+[Unit]
+Description=Nightly restic backup of the FAKTURY data repo
+Documentation=file:///srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/README.md
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/invoicer/backup.env
+ExecStart=/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/backup/restic-backup.sh
+
+# A failed backup is the one failure that must be noticed, so it is deliberately
+# not quiet: `systemctl --failed` and the journal both show it. Backing up is a
+# bulk read of a small repo, so it yields to everything else on the box.
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes

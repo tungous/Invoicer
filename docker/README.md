@@ -1,13 +1,12 @@
-# Running it on the home server
+# Running it on the NAS
 
-The Mac is where invoices are written. The server is where they are **read**: it
-serves the dashboard on the LAN and keeps a current mirror of the data repo. The
-two roles are deliberately asymmetric, and the container is built to make that
-structural rather than a matter of discipline:
+The Mac is where invoices are **written**. The NAS is where they are **read**: it
+serves the dashboard on the LAN and keeps the backup. That asymmetry is built into
+the container rather than left to discipline —
 
-- the data repo is mounted **read-only**,
-- the process runs as an unprivileged user,
-- nothing in the container can write to the books, even if it were compromised.
+- the data repo is bind-mounted **read-only**,
+- the process runs as the image's unprivileged user (`pwuser`, uid 1001),
+- nothing inside the container can write to the books, even if it were compromised.
 
 Drafting, rendering to disk and changing a status stay on the Mac — in chat or on
 the CLI — where you asked for them.
@@ -15,173 +14,209 @@ the CLI — where you asked for them.
 ## What runs where
 
 ```
-Mac                                    Server (Proxmox)
-─────────────────────────────────      ────────────────────────────────
-git commit + push  ──────────────────► git pull          (systemd timer, 5 min)
-  ~/TUNG/FAKTURY                         /srv/faktury      (a git clone)
-                                       docker compose up
-                                         invoicer-ui  ───► :3000 on the LAN
-                                       restic backup     (systemd timer, nightly)
+Mac  ~/TUNG/FAKTURY                     NAS  OpenMediaVault, 192.168.1.2
+───────────────────────────             ─────────────────────────────────────────────
+                                        md0 (RAID1)  /srv/dev-disk-by-uuid-30034aee-…
+                                         ├─ git/faktury.git    bare, the origin
+                                         ├─ git/invoicer.git   bare, the origin
+                                         ├─ faktury/           clone — the books
+                                         └─ invoicer/          clone — the app
+
+mac/push-books.sh ──commit + push────►  invoicer-sync.timer   every 5 min, fast-forward only
+                                                              ▼
+                                        invoicer-ui  ───────────────►  :3000 on the LAN
+                                        invoicer-backup.timer  03:30 ─► sdb1, restic
 ```
 
-## Before you start
+Both repositories are hosted on the NAS as **bare repositories**, so the client
+data never leaves machines you own. That is the reason: the books carry the IČO
+and the IBAN.
 
-On the server — a Debian VM, or an LXC container (Docker in an LXC needs
-*Features → nesting* enabled in the Proxmox UI):
+`md0` is a RAID1 pair and `sdb1` is a different physical disk, also on purpose. A
+backup that shares a disk with the thing it protects is not a backup, it is a
+second copy with the same failure mode.
+
+## One-time setup, for when it has to be rebuilt
+
+On the Mac, the remotes (already configured):
 
 ```sh
-sudo apt update && sudo apt install -y git docker.io docker-compose-v2 restic
-sudo usermod -aG docker "$USER"      # then log out and back in
+cd ~/TUNG/FAKTURY && git remote add origin root@192.168.1.2:/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/git/faktury.git
+cd ~/TUNG/invoicer && git remote add origin root@192.168.1.2:/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/git/invoicer.git
 ```
 
-The data repo needs a **private** remote. It carries the IČO and the IBAN, so it
-must never be public, even though the app repo can be. `~/TUNG/FAKTURY` is already
-a git repo on `main` (`.gitignore`d, with `profile.yaml` committed) and has no
-remote yet.
-
-**Recommended: a bare repo on this host.** The server is on the whole time and the
-two machines are on the same network, so there is nothing a third party adds here
-— and the client data then never leaves your own machines. On the server:
+On the NAS:
 
 ```sh
-sudo mkdir -p /srv/git && sudo chown "$USER":"$USER" /srv/git
-git init --bare -b main /srv/git/faktury.git
-git init --bare -b main /srv/git/invoicer.git
+MD0=/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce
+SDB1=/srv/dev-disk-by-uuid-f57a8681-79f8-4a7f-b552-37fb823dec43
+
+apt-get install -y restic
+install -d -m 755 "$MD0/git"
+git init --bare -b main "$MD0/git/faktury.git"
+git init --bare -b main "$MD0/git/invoicer.git"
+install -d -m 755 "$SDB1/media/invoicer/restic"
+
+git clone "$MD0/git/faktury.git" "$MD0/faktury"
+git clone "$MD0/git/invoicer.git" "$MD0/invoicer"
+
+docker build -f "$MD0/invoicer/docker/Dockerfile" -t invoicer-ui:local "$MD0/invoicer"
 ```
 
-Then, on the Mac (once per repo), add it and push:
+Then paste `docker/omv/compose.yml` into **Services → Compose → Files** in the OMV
+UI, named `invoicer`, and press *Up*. OMV keeps what you paste in its own config
+database and writes it to `/compose/invoicer/invoicer.yml`, with a generated
+`compose.override.yml` beside it — in this case that file is comments only, so
+what runs is exactly what is in this repo.
+
+Every path in that file is absolute on purpose. The plugin runs compose from its
+own directory, so a relative build context or volume would resolve against
+`/compose/invoicer` and quietly point at nothing.
+
+### The trap in the image
+
+`docker/Dockerfile` sets `NODE_ENV=production` **before** `npm ci`, so nothing in
+`devDependencies` is installed — and the container's `CMD` starts TypeScript
+through `tsx`, since there is no build step. `tsx` is therefore a *runtime*
+dependency, and `src/deps.test.ts` fails if it is ever moved back. Nothing imports
+`tsx`, so no test that only exercises the code will notice; the first symptom is
+the container exiting with `ERR_MODULE_NOT_FOUND` on start.
+
+## The jobs that keep it alive
+
+| Where | What | When |
+| --- | --- | --- |
+| Mac | `mac/push-books.sh` (launchd) | every 5 min |
+| NAS | `invoicer-sync.timer` | every 5 min |
+| NAS | `invoicer-backup.timer` | 03:30, jittered |
+
+### Mac: commit and push
+
+Nothing in the app touches git — the write path is a plain file write, because a
+store that stages and commits its own output is a store you cannot call from a
+test. So the history of the books is made by the agent instead, which commits only
+when the tree has actually changed. The result is roughly one commit per drafting
+session rather than one per tick, and a log that reads like a list of invoices:
+`faktury 2026-0007 2026-0008`.
 
 ```sh
-cd ~/TUNG/FAKTURY && git remote add origin tungovo:/srv/git/faktury.git && git push -u origin main
-cd ~/TUNG/invoicer && git remote add origin tungovo:/srv/git/invoicer.git && git push -u origin main
+mkdir -p ~/Library/LaunchAgents
+cp ~/TUNG/invoicer/mac/com.tung.invoicer-push.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/"$(id -u)" ~/Library/LaunchAgents/com.tung.invoicer-push.plist
+
+launchctl start com.tung.invoicer-push      # run it now instead of waiting
+launchctl list | grep invoicer-push         # last exit status and pid
+tail ~/Library/Logs/invoicer-push.log       # empty means nothing to send
 ```
 
-The remote is the local filesystem path on the server, so the timer pulls over
-plain git with no keys, no network and no account. (A private GitHub or GitLab repo
-works identically if you would rather have an off-site copy as well — add it as a
-second remote and push to both. That is the only case in this guide where the data
-leaves the house.)
+It prints nothing when there is nothing to push, and when the NAS is unreachable
+it commits locally, says so and exits non-zero — the commit is safe and the next
+tick retries the push. To remove it:
+`launchctl bootout gui/"$(id -u)"/com.tung.invoicer-push`.
 
-## 1. Clone the app and the data repo
-
-```sh
-sudo mkdir -p /srv && cd /srv
-git clone /srv/git/invoicer.git invoicer
-git clone /srv/git/faktury.git faktury
-sudo chown -R "$USER":"$USER" /srv/invoicer /srv/faktury
-```
-
-`/srv/faktury` must contain `profile.yaml` and one folder per year. It is the same
-repo as `~/TUNG/FAKTURY` on the Mac.
-
-## 2. Keep it current
-
-The sync timer fast-forwards the clone every five minutes. It never merges and
-never discards: if the tree is dirty it refuses and says so, because that means
-something wrote on the server that should not have.
+### NAS: sync every five minutes
 
 ```sh
-sudo cp /srv/invoicer/docker/sync/invoicer-sync.{service,timer} /etc/systemd/system/
-# If the clone or the user is not /srv/invoicer / invoicer, edit the two
-# Environment= lines and User= in invoicer-sync.service first.
-sudo systemctl daemon-reload
-sudo systemctl enable --now invoicer-sync.timer
+cp docker/omv/invoicer-sync.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now invoicer-sync.timer
 
-systemctl list-timers invoicer-sync.timer    # is the next run scheduled?
+systemctl list-timers 'invoicer-*'           # is the next run scheduled?
 journalctl -u invoicer-sync.service -n 20    # did the last one work?
 ```
 
-To push from the Mac:
+The sync is strictly fast-forward: it never merges, never rebases and never
+discards. If the clone is dirty it **refuses** and says so, because that means
+something wrote to the books on the NAS, which should never happen — the whole
+point of the read-only mount is that it cannot.
+
+### NAS: backup at 03:30
 
 ```sh
-cd ~/TUNG/FAKTURY
-git add -A && git commit -m "2026-0007 Acme" && git push
-```
+install -d -m 700 /etc/invoicer
+cp docker/omv/backup.env.example /etc/invoicer/backup.env
+chmod 600 /etc/invoicer/backup.env
+openssl rand -base64 32 > /etc/invoicer/restic-password
+chmod 600 /etc/invoicer/restic-password
 
-## 3. Serve the dashboard
+cp docker/omv/invoicer-backup.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now invoicer-backup.timer
 
-```sh
-cd /srv/invoicer/docker
-cp .env.example .env
-$EDITOR .env                       # INVOICER_DATA_DIR=/srv/faktury
-docker compose up -d --build
-docker compose ps                  # wait for "healthy"
-```
-
-Then open `http://<server>:3000`. Check the JSON first if the page is empty:
-
-```sh
-curl -s http://<server>:3000/health
-# {"ok":true,"root":"/data","profile":"/data/profile.yaml","invoices":N}
-```
-
-The health line reports the container's view (`/data`); the real path is whatever
-you set in `.env`. If `invoices` is 0 and you expected otherwise, the mount or
-`INVOICER_DATA_DIR` is wrong.
-
-## 4. Back it up
-
-The app can be rebuilt from git. The invoices cannot: an invoice number, once
-written, is part of the books. Every PDF is backed up too, even though it can be
-regenerated — a backup is not the place to be clever about what can be recreated.
-
-```sh
-sudo install -d -m 700 /etc/invoicer
-sudo cp /srv/invoicer/docker/backup/backup.env.example /etc/invoicer/backup.env
-sudo chmod 600 /etc/invoicer/backup.env      # then edit RESTIC_REPOSITORY
-sudo sh -c 'openssl rand -base64 32 > /etc/invoicer/restic-password'
-sudo chmod 600 /etc/invoicer/restic-password
-
-sudo cp /srv/invoicer/docker/backup/invoicer-backup.{service,timer} /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now invoicer-backup.timer
-
-sudo systemctl start invoicer-backup.service # run one now
+systemctl start invoicer-backup.service      # run one now
 journalctl -u invoicer-backup.service -n 40
 ```
 
-**Keep the restic password somewhere other than this host.** It is the one thing
-that cannot be recovered from the snapshots.
+**Put the restic password in your password manager.** It is the one secret here
+that cannot be recovered from the snapshots — that is what encryption means — so
+losing it loses the backups while leaving them intact and unreadable. It is
+deliberately generated without being printed.
 
-Prove the backup restores before you need it:
+Retention is 14 daily, 8 weekly and 24 monthly, tagged `invoicer`, so
+`restic snapshots --tag invoicer` is the whole history of the books and nothing
+else that might share the repository later. Every PDF is kept as well, even though
+it can be regenerated: a backup is not the place to be clever about what could be
+recreated.
+
+### The restore drill
+
+Run this after any change to the backup, and once in a while otherwise:
 
 ```sh
+set -a; . /etc/invoicer/backup.env; set +a     # set -a: restic is a child process
 restic snapshots --tag invoicer
-restic restore latest --target /tmp/restore
-diff -r /srv/faktury /tmp/restore/srv/faktury
+rm -rf /tmp/restore-drill
+restic restore latest --target /tmp/restore-drill
+cmp "$(find /tmp/restore-drill -name profile.yaml | head -1)" "$INVOICER_DATA_DIR/profile.yaml" \
+  && echo "restore matches"
+rm -rf /tmp/restore-drill
 ```
 
-## Updating
+A repository that has never been restored from is a hypothesis, and the failure
+mode is the worst kind: you find out at the moment you need it. So the drill
+writes the snapshot back out and compares it byte for byte.
+
+## Updating the app
 
 ```sh
-cd /srv/invoicer && git pull
-cd docker && docker compose up -d --build
+sudo /srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/omv/update.sh
 ```
 
-The image installs dependencies and copies the source; there is no build step and
-no state inside the container, so a rebuild is the whole update.
+Pulls, rebuilds the image and recreates the stack. It is deliberately **not** a
+timer, unlike the data sync: data changes constantly and a stale dashboard is only
+annoying, whereas code changes on purpose and an unattended rebuild means a bad
+commit can take the dashboard down while nobody is watching — on the one service
+that shows the books.
 
 ## When something is wrong
 
 | Symptom | Cause |
 | --- | --- |
-| Page is empty, `/health` says `invoices: 0` | `INVOICER_DATA_DIR` is not the clone, or the mount is missing |
-| `permission denied` reading the repo | the container runs as an unprivileged user; the clone must be world-readable (`chmod -R a+rX /srv/faktury`) |
-| PDF route returns 500, log says *could not launch a browser* | the image is not the Playwright base, or `INVOICER_CHROME_PATH` points somewhere that does not exist |
-| Old data on the page | `journalctl -u invoicer-sync.service`; the sync refuses on a dirty tree |
-| `git-sync: refusing to sync` | something wrote to `/srv/faktury` — inspect it, commit or discard, then let the timer run |
+| Page empty, `/health` says `"invoices":0` | the mount or `INVOICER_DATA` is not the clone |
+| Dashboard stale, no commits on the NAS | the Mac agent is not pushing: `tail ~/Library/Logs/invoicer-push.log` |
+| `git-sync: refusing to sync` | something wrote to the clone on the NAS — inspect it, then commit or discard. It is mounted read-only, so this should be impossible |
+| Container exits with `ERR_MODULE_NOT_FOUND: tsx` | a runtime dependency was moved into `devDependencies`; see "The trap in the image" |
+| `permission denied` reading the books | the container runs as uid 1001; the clone must be world-readable (`chmod -R a+rX`) |
+| PDF route returns 500, log says *could not launch a browser* | the image is not the Playwright base, or `INVOICER_CHROME_PATH` is wrong |
+| `unable to open cache` in the backup log | `RESTIC_CACHE_DIR` is unset — systemd gives a service no `HOME` |
+| Backup fails, `no space left on device` | `sdb1` is 94% full with media; the restic repo itself is megabytes |
 
-Chromium as root cannot use its sandbox; the engine adds `--no-sandbox`
-automatically when the process is root (it is not, here — the image runs as
-`pwuser`). Extra flags, if a host needs them, go in `INVOICER_CHROME_ARGS`.
+Chromium as root cannot use its sandbox; the engine adds `--no-sandbox` when the
+process is root, which it is not here — the image runs as `pwuser`.
 
 ## Notes
 
 - **Publish the port on the LAN only.** There is no authentication: the dashboard
-  is read-only, but it shows client names and amounts. Put it behind a reverse
-  proxy and TLS if it is reachable from outside.
-- **Do not commit `*.pdf`** from the Mac. They are regenerated exactly by the
-  engine, and the dashboard renders one in memory when a record has none. Keeping
-  them out of git keeps the repo small; the nightly restic job still keeps every
-  PDF that was ever rendered on the Mac.
-- An LXC rather than a VM is fine and lighter, as long as nesting is enabled.
+  is read-only, but it shows client names and amounts. Put a reverse proxy and TLS
+  in front of it if it ever needs to be reachable from outside.
+- **Do not commit `*.pdf` or `*.isdoc`.** They are regenerated exactly from the
+  record, and the dashboard renders either in memory when a record has none.
+  Keeping them out of git keeps the repo small; restic still keeps every PDF that
+  was ever rendered.
+- **Running it somewhere else** is still just one container: `docker/docker-compose.yml`
+  with a `.env` naming your paths (`cp .env.example .env`). That file is the
+  portable one; `docker/omv/compose.yml` exists only because the OMV plugin needs
+  absolute paths and runs compose from its own directory.
+- The unit files live in `docker/omv/` rather than beside the scripts because they
+  name this host's paths. The scripts next to them stay host-agnostic and take
+  everything from the environment.

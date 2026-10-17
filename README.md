@@ -195,26 +195,29 @@ Long invoices paginate themselves: a single weighted page is tried first, and on
 overflow continues onto dense pages that repeat the frame and the column header,
 with the totals and the payment block on the last page.
 
-## Serving it on the home server
+## Serving it on the NAS
 
-The Mac writes invoices; the server reads them. `docker/` holds the container, the
-git-sync timer that keeps a mirror current, and the restic backup:
+The Mac writes invoices; the NAS reads them. `docker/` holds the container and the
+two systemd timers that keep the clone current and the books backed up; `mac/`
+holds the launchd agent that commits and pushes from the Mac:
 
 ```sh
 cd docker
-cp .env.example .env        # INVOICER_DATA_DIR=/srv/faktury
+cp .env.example .env        # INVOICER_DATA_DIR=<the clone on this host>
 docker compose up -d --build
 ```
 
 The data repo is mounted **read-only** and the container runs as an unprivileged
 user, so the server has no path to write to the books at all. Full walkthrough —
-clone, timers, backup, restore drill, troubleshooting — in `docker/README.md`.
+hosted repos, cloning, the stack as OMV runs it, the timers, backup, the restore
+drill and troubleshooting — in `docker/README.md`.
 
 ## Not built yet
 
-The deployment artifacts are written but not yet run on the Proxmox host. Of the
-extras, ISDOC export is done; dunning letters, recurring retainers and a Pohoda
-export are still ahead.
+Deployed and running on the NAS: the dashboard, the five-minute data sync, the
+nightly restic backup, and the Mac-side commit-and-push agent — all four verified,
+including a real restore out of the snapshot. Of the extras, ISDOC export is done;
+dunning letters, recurring retainers and a Pohoda export are still ahead.
 
 The dashboard stays read-only on purpose: statuses and payments are changed from
 chat or the CLI, never from a browser, so an exposed page can never rewrite the

@@ -6,9 +6,10 @@
 # If the tree is dirty, something wrote here that should not have, and refusing is
 # the honest response — a backup and a human should look before anything is lost.
 #
-# Drive it with docker/sync/invoicer-sync.timer, or run it by hand:
+# Drive it with docker/omv/invoicer-sync.timer — that unit holds this host's
+# exact paths — or run it by hand with the same environment:
 #
-#   INVOICER_DATA_DIR=/srv/faktury /srv/invoicer/docker/sync/git-sync.sh
+#   INVOICER_DATA_DIR=<the clone> docker/sync/git-sync.sh
 
 set -eu
 

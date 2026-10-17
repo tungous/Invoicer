@@ -1,0 +1,36 @@
+# Keep the FAKTURY clone on the NAS level with the bare repo the Mac pushes to.
+#
+# The Mac is where invoices are written; this host only reads them. The sync is
+# strictly fast-forward — it never merges, never rebases and never discards
+# work. If the tree is dirty, something wrote here that should not have, and
+# refusing is the honest response: a human should look before anything is lost.
+#
+# Install:
+#
+#   sudo cp invoicer-sync.service invoicer-sync.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now invoicer-sync.timer
+#
+# Check it:  systemctl list-timers invoicer-sync.timer
+#            journalctl -u invoicer-sync.service -n 20
+#
+# The paths below are this NAS's mounts: OMV names them after the filesystem
+# UUID, and `lsblk` prints the mapping. OMV's own Scheduled Tasks would work too,
+# but a unit keeps the environment and the failure log in one place, and OMV does
+# not manage /etc/systemd/system, so nothing here fights the web UI.
+
+[Unit]
+Description=Sync the FAKTURY data repo from the NAS-local bare repo
+Documentation=file:///srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=INVOICER_DATA_DIR=/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/faktury
+Environment=INVOICER_BRANCH=main
+ExecStart=/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/sync/git-sync.sh
+
+# Fetching into a root-owned clone as root; nothing about that should ever be
+# able to gain a privilege. There is no hook in this repo for it to run anyway.
+NoNewPrivileges=yes

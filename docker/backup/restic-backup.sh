@@ -6,21 +6,23 @@
 # every PDF is kept too, even though it can be regenerated — the point of a backup
 # is not to be clever about what can be recreated.
 #
-# Credentials come from the environment (see backup.env.example):
+# Credentials come from the environment (see docker/omv/backup.env.example):
 #
 #   RESTIC_REPOSITORY   where the snapshots go (local, sftp, s3, b2, ...)
 #   RESTIC_PASSWORD_FILE
 #
-# Drive it with docker/backup/invoicer-backup.timer, or run it by hand:
+# Drive it with docker/omv/invoicer-backup.timer — that unit holds this host's
+# exact paths and environment — or run it by hand with the same environment:
 #
-#   sudo -E INVOICER_DATA_DIR=/srv/faktury /srv/invoicer/docker/backup/restic-backup.sh
+#   sudo -E INVOICER_DATA_DIR=<the clone> RESTIC_REPOSITORY=<repo> \
+#     docker/backup/restic-backup.sh
 
 set -eu
 
 DIR="${INVOICER_DATA_DIR:-/srv/faktury}"
 TAG="${INVOICER_BACKUP_TAG:-invoicer}"
 
-: "${RESTIC_REPOSITORY:?set RESTIC_REPOSITORY (see docker/backup/backup.env.example)}"
+: "${RESTIC_REPOSITORY:?set RESTIC_REPOSITORY (see docker/omv/backup.env.example)}"
 export RESTIC_PASSWORD_FILE="${RESTIC_PASSWORD_FILE:-/etc/invoicer/restic-password}"
 
 if [ ! -f "$RESTIC_PASSWORD_FILE" ]; then
@@ -28,8 +30,10 @@ if [ ! -f "$RESTIC_PASSWORD_FILE" ]; then
   exit 1
 fi
 
-# Initialise the repository the first time, so a fresh host needs only the .env
-if ! restic snapshots --last >/dev/null 2>&1; then
+# Initialise the repository the first time, so a fresh host needs only the .env.
+# --latest 1 rather than the old --last: restic deprecated --last and prints a
+# warning about it, and a warning on every run is how a real one gets ignored.
+if ! restic snapshots --latest 1 >/dev/null 2>&1; then
   echo "restic-backup: initialising $RESTIC_REPOSITORY"
   restic init
 fi
@@ -53,4 +57,4 @@ restic forget \
   --prune
 
 echo "restic-backup: done"
-restic snapshots --last --tag "$TAG"
+restic snapshots --latest 1 --tag "$TAG"

@@ -1,0 +1,16 @@
+[Unit]
+Description=Nightly restic backup of the FAKTURY data repo
+
+[Timer]
+# 03:30, with jitter. The jitter is not for load here so much as to avoid landing
+# on the same minute as OMV's own nightly work; the repo is tiny either way.
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=30min
+# If the box is off or busy at 03:30, run the backup as soon as it can rather
+# than skipping the night. A backup that quietly does not happen on the nights
+# something unusual happened is worse than no schedule at all.
+Persistent=true
+Unit=invoicer-backup.service
+
+[Install]
+WantedBy=timers.target

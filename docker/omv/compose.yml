@@ -1,0 +1,65 @@
+# The read-only invoice dashboard, as OMV runs it.
+#
+# Paste this into the OMV UI: Services -> Compose -> Files -> (+) and name the
+# file `invoicer`. The plugin stores the text in its own config database and
+# writes it out when it runs the stack, so this copy exists to be pasted rather
+# than read from disk. Keep both in step if you change one.
+#
+# Every path here is absolute on purpose: the plugin runs compose from its own
+# folder, so a relative build context or volume would resolve against that
+# folder and quietly point at nothing.
+#
+# The data repo is mounted read-only and the process runs as the image's
+# unprivileged user. This service serves pages and renders PDFs in memory; it has
+# no way to write to the books even if it were compromised. Drafting, rendering
+# to disk and status changes happen from chat or the CLI, where they were asked
+# for.
+
+name: invoicer
+
+services:
+  ui:
+    build:
+      # The app clone, kept current by git. Not a symlink: the path is resolved
+      # before the build context is sent, so it may as well be the real one.
+      context: /srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer
+      dockerfile: docker/Dockerfile
+    # The first build makes this tag and every later start reuses it, so an app
+    # update is a deliberate rebuild rather than a surprise on the next restart.
+    # Build it from the CLI before pressing Up — a build inside the web request
+    # is a slow, opaque thing to watch, and a pull of the base image is ~1 GB.
+    image: invoicer-ui:local
+    container_name: invoicer-ui
+    restart: unless-stopped
+    environment:
+      INVOICER_DATA: /data
+      INVOICER_PROFILE: /data/profile.yaml
+      INVOICER_HOST: 0.0.0.0
+      INVOICER_PORT: "3000"
+      # "How late is this invoice" is judged against the clock in the container.
+      # Leave it on UTC and an invoice issued today can read as due yesterday.
+      TZ: Europe/Prague
+    ports:
+      - "0.0.0.0:3000:3000"
+    volumes:
+      # read-only: the dashboard must never be able to rewrite the books
+      - /srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/faktury:/data:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      # An always-on service must not be able to fill the boot disk through its
+      # own logs; Docker's default json-file driver never rotates.
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

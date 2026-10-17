@@ -1,0 +1,14 @@
+[Unit]
+Description=Pull the FAKTURY data repo every five minutes
+
+[Timer]
+# Shortly after boot, then every five minutes. The sync is cheap — a git fetch
+# against a bare repo on the same filesystem — so the interval is chosen to keep
+# the dashboard's staleness below the threshold where anyone would notice, not to
+# save work.
+OnBootSec=2min
+OnUnitActiveSec=5min
+Unit=invoicer-sync.service
+
+[Install]
+WantedBy=timers.target

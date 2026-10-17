@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.tung.invoicer-push</string>
+
+	<!-- Absolute paths only: launchd expands neither ~ nor $HOME in a plist.
+	     This is the one place the machine's user name has to be written out. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>/Users/tungmac/TUNG/invoicer/mac/push-books.sh</string>
+	</array>
+
+	<!-- Every five minutes, and once at load, so a fresh install proves itself
+	     immediately instead of in five minutes' time. -->
+	<key>StartInterval</key>
+	<integer>300</integer>
+	<key>RunAtLoad</key>
+	<true/>
+
+	<!-- launchd starts a job with a near-empty PATH. git and ssh are in /usr/bin
+	     here, but a Homebrew git or gpg would not be, and a push failing because
+	     of a missing binary is a confusing thing to debug at 3am. -->
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+
+	<key>StandardOutPath</key>
+	<string>/Users/tungmac/Library/Logs/invoicer-push.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/tungmac/Library/Logs/invoicer-push.log</string>
+</dict>
+</plist>
