@@ -14,9 +14,13 @@
 # Run one now:  sudo systemctl start invoicer-backup.service
 # Check it:     journalctl -u invoicer-backup.service -n 40
 # Restore:      see the drill in docker/README.md
+#
+# Monthly, not nightly: a lost day is what the live copies on the Mac and in the
+# bare repo cover. This snapshot is the one on a different physical disk, which is
+# what covers a lost array.
 
 [Unit]
-Description=Nightly restic backup of the FAKTURY data repo
+Description=Monthly restic backup of the FAKTURY data repo
 Documentation=file:///srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/README.md
 
 [Service]
