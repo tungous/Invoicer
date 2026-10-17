@@ -1,0 +1,31 @@
+# Back up the FAKTURY data repo with restic.
+#
+# Install:
+#
+#   sudo apt install restic
+#   sudo install -d -m 700 /etc/invoicer
+#   sudo cp docker/backup/backup.env.example /etc/invoicer/backup.env
+#   sudo chmod 600 /etc/invoicer/backup.env      # then edit it
+#   sudo sh -c 'openssl rand -base64 32 > /etc/invoicer/restic-password'
+#   sudo chmod 600 /etc/invoicer/restic-password
+#   sudo cp docker/backup/invoicer-backup.service /etc/systemd/system/
+#   sudo cp docker/backup/invoicer-backup.timer   /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now invoicer-backup.timer
+#
+# Run one now:  sudo systemctl start invoicer-backup.service
+# Check it:     journalctl -u invoicer-backup.service -n 40
+# Restore:      restic snapshots --tag invoicer
+#               restic restore latest --target /tmp/restore
+
+[Unit]
+Description=Back up the FAKTURY data repo with restic
+Documentation=file:///srv/invoicer/docker/README.md
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/invoicer/backup.env
+ExecStart=/srv/invoicer/docker/backup/restic-backup.sh
+# a failed backup is the one failure that must be noticed
+Nice=10
+IOSchedulingClass=idle

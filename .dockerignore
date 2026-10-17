@@ -1,0 +1,10 @@
+# Keep the build context to what the image actually needs.
+node_modules
+.git
+.gitignore
+.dockerignore
+coverage
+*.log
+.DS_Store
+docker/.env
+docker/README.md

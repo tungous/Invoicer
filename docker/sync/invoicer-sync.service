@@ -1,0 +1,29 @@
+# Pull the FAKTURY data repo from its remote.
+#
+# Install (adjust the paths and the User to this host):
+#
+#   sudo cp docker/sync/invoicer-sync.service /etc/systemd/system/
+#   sudo cp docker/sync/invoicer-sync.timer   /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now invoicer-sync.timer
+#
+# Check it:  systemctl list-timers invoicer-sync.timer
+#            journalctl -u invoicer-sync.service -n 20
+
+[Unit]
+Description=Sync the FAKTURY data repo from its git remote
+Documentation=file:///srv/invoicer/docker/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=invoicer
+Group=invoicer
+Environment=INVOICER_DATA_DIR=/srv/faktury
+Environment=INVOICER_BRANCH=main
+ExecStart=/srv/invoicer/docker/sync/git-sync.sh
+
+# The dashboard mounts the repo read-only, so a container cannot race this, but a
+# human editing a record by hand could; the script refuses to run if the tree is
+# dirty rather than risk dropping that work.

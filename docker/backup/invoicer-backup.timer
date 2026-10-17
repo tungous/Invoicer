@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly restic backup of the FAKTURY data repo
+
+[Timer]
+# 03:30 with up to half an hour of jitter, so several hosts do not pile up
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=30min
+Persistent=true
+Unit=invoicer-backup.service
+
+[Install]
+WantedBy=timers.target

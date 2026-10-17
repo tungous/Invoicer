@@ -1,0 +1,45 @@
+# The LAN dashboard, in one container.
+#
+#   cp .env.example .env      # set INVOICER_DATA_DIR to the repo on this host
+#   docker compose up -d --build
+#   open http://<host>:3000
+#
+# The data repo is mounted read-only and the process runs as an unprivileged user:
+# this service serves pages and renders PDFs in memory, and has no way to write to
+# the books even if it were compromised. Drafting, rendering to disk and status
+# changes happen from chat or the CLI, where the user asked for them.
+
+name: invoicer
+
+services:
+  ui:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: invoicer-ui:local
+    container_name: invoicer-ui
+    restart: unless-stopped
+    environment:
+      INVOICER_DATA: /data
+      INVOICER_PROFILE: /data/profile.yaml
+      INVOICER_HOST: 0.0.0.0
+      INVOICER_PORT: "3000"
+    ports:
+      # Bind to the LAN by default. Set INVOICER_BIND=127.0.0.1 to keep it local
+      # and put a reverse proxy in front.
+      - "${INVOICER_BIND:-0.0.0.0}:3000:3000"
+    volumes:
+      # read-only: the dashboard must never be able to rewrite the books
+      - "${INVOICER_DATA_DIR:-/srv/faktury}:/data:ro"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

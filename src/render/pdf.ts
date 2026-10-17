@@ -38,8 +38,22 @@ export interface PdfIssue {
   message: string;
 }
 
+/**
+ * Extra Chromium flags.
+ *
+ * In a container the process is usually root, where the Chromium sandbox cannot
+ * work, so `--no-sandbox` is added automatically; `INVOICER_CHROME_ARGS` covers
+ * anything else a given host needs (a small `/dev/shm`, for instance).
+ */
+export function chromeArgs(env: NodeJS.ProcessEnv = process.env, uid = process.getuid?.()): string[] {
+  const args = (env.INVOICER_CHROME_ARGS ?? '').split(/\s+/).filter(Boolean);
+  if (uid === 0 && !args.includes('--no-sandbox')) args.push('--no-sandbox');
+  return args;
+}
+
 async function launchBrowser(opts: PdfOptions): Promise<Browser> {
   const explicit = opts.chromePath ?? process.env.INVOICER_CHROME_PATH;
+  const args = chromeArgs();
   const candidates: LaunchOptions[] = [];
   if (explicit) candidates.push({ executablePath: explicit });
   candidates.push({ channel: 'chrome' });
@@ -48,7 +62,7 @@ async function launchBrowser(opts: PdfOptions): Promise<Browser> {
   let lastError: unknown;
   for (const candidate of candidates) {
     try {
-      return await chromium.launch({ ...candidate, headless: true });
+      return await chromium.launch({ ...candidate, headless: true, args });
     } catch (err) {
       lastError = err;
     }

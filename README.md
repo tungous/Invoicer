@@ -116,6 +116,7 @@ a hole, because a chart with gaps lies about the shape of the year.
   src/server/   the dashboard: fastify routes, templates, hand-rolled charts
   src/cli/      sheet · new · pdf · list · status · ui · mcp
   opencode/     the skill and the /invoice command (installed by the script)
+  docker/       Dockerfile, compose, git-sync + restic timers, deployment notes
 
 ~/TUNG/FAKTURY/                   # the data repo: carries IČO and IBAN
   profile.yaml
@@ -155,12 +156,27 @@ Long invoices paginate themselves: a single weighted page is tried first, and on
 overflow continues onto dense pages that repeat the frame and the column header,
 with the totals and the payment block on the last page.
 
+## Serving it on the home server
+
+The Mac writes invoices; the server reads them. `docker/` holds the container, the
+git-sync timer that keeps a mirror current, and the restic backup:
+
+```sh
+cd docker
+cp .env.example .env        # INVOICER_DATA_DIR=/srv/faktury
+docker compose up -d --build
+```
+
+The data repo is mounted **read-only** and the container runs as an unprivileged
+user, so the server has no path to write to the books at all. Full walkthrough —
+clone, timers, backup, restore drill, troubleshooting — in `docker/README.md`.
+
 ## Not built yet
 
-The dashboard runs locally and is read-only; containerising it for the Proxmox
-host with git sync and restic backups, and the extras (dunning letters, recurring
-retainers, Pohoda/ISDOC export), are still ahead.
+The deployment artifacts are written but not yet run on the Proxmox host. The
+extras — dunning letters, recurring retainers, Pohoda/ISDOC export — are still
+ahead.
 
-The dashboard also stays read-only on purpose: statuses and payments are changed
-from chat or the CLI, never from a browser, so an exposed page can never rewrite
-the books.
+The dashboard stays read-only on purpose: statuses and payments are changed from
+chat or the CLI, never from a browser, so an exposed page can never rewrite the
+books.

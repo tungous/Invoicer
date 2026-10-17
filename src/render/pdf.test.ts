@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEMO_INVOICE, DEMO_PROFILE } from '../core/demo';
 import { parseProfile } from '../core/profile';
 import { parseInvoice } from '../core/schema';
-import { A4_PT, checkPdf, invoicePdf } from './pdf';
+import { A4_PT, checkPdf, chromeArgs, invoicePdf } from './pdf';
 
 const profile = parseProfile(DEMO_PROFILE);
 const TIMEOUT = 120_000;
@@ -97,5 +97,20 @@ describe('checkPdf', () => {
       { bytes: new Uint8Array(), pageCount: 1, widthPt: A4_PT.width, heightPt: A4_PT.height, fontNames: [] },
     );
     expect(issues.map((i) => i.message).join(' ')).toMatch(/no fonts/);
+  });
+});
+
+describe('chromeArgs', () => {
+  it('adds nothing on an ordinary desktop session', () => {
+    expect(chromeArgs({}, 501)).toEqual([]);
+  });
+
+  it('drops the sandbox when running as root, as a container does', () => {
+    expect(chromeArgs({}, 0)).toEqual(['--no-sandbox']);
+  });
+
+  it('passes extra flags from the environment, without duplicating --no-sandbox', () => {
+    const args = chromeArgs({ INVOICER_CHROME_ARGS: '--disable-dev-shm-usage  --no-sandbox' }, 0);
+    expect(args).toEqual(['--disable-dev-shm-usage', '--no-sandbox']);
   });
 });
