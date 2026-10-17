@@ -26,6 +26,7 @@ function seed(spec: {
   client: string;
   status: string;
   price?: string;
+  paid?: { date: string; amount?: string; method?: string };
 }): void {
   const issued = `${spec.month}-05`;
   writeDocument(
@@ -40,6 +41,15 @@ function seed(spec: {
         client: { name: spec.client, address: ['Ulice 1', '110 00 Praha 1'] },
         items: [{ description: 'Práce', qty: '1', unit_price: spec.price ?? '100' }],
         status: spec.status,
+        ...(spec.paid
+          ? {
+              paid: {
+                date: spec.paid.date,
+                amount: spec.paid.amount ?? spec.price ?? '100',
+                ...(spec.paid.method ? { method: spec.paid.method } : {}),
+              },
+            }
+          : {}),
       },
       { vatRegistered: false },
     ),
@@ -51,7 +61,14 @@ beforeAll(() => {
   writeFileSync(join(root, 'profile.yaml'), toYaml({ ...DEMO_PROFILE }), 'utf8');
   store = openStore({ root });
   seed({ number: '2026-0001', month: '2026-06', client: 'Acme s.r.o.', status: 'sent' });
-  seed({ number: '2026-0002', month: '2026-07', client: 'Beta a.s.', status: 'paid', price: '250' });
+  seed({
+    number: '2026-0002',
+    month: '2026-07',
+    client: 'Beta a.s.',
+    status: 'paid',
+    price: '250',
+    paid: { date: '2026-07-14', method: 'bank transfer' },
+  });
   seed({ number: '2026-0003', month: '2026-08', client: 'Cinema City', status: 'overdue', price: '300' });
   app = buildApp({ store, now: NOW });
 });
@@ -150,6 +167,18 @@ describe('an invoice', () => {
     expect(response.body).toContain('[ Platba ]');
     expect(response.body).toContain('class="paper"');
     expect(response.body).toContain('v pořádku');
+  });
+
+  it('shows the recorded payment for a settled invoice, and nothing for an open one', async () => {
+    const settled = await get('/invoices/2026-0002');
+    expect(settled.statusCode).toBe(200);
+    expect(settled.body).toContain('Zaplaceno');
+    expect(settled.body).toContain('14. 07. 2026');
+    expect(settled.body).toContain('250,00');
+    expect(settled.body).toContain('bank transfer');
+
+    const open = await get('/invoices/2026-0001');
+    expect(open.body).not.toContain('Zaplaceno');
   });
 
   it('serves the sheet as plain text', async () => {

@@ -45,21 +45,42 @@ Restart OpenCode, then just ask:
 | `draft_invoice` | validates, assigns the next free number, writes `<year>/<number> - <client>.md`, returns the sheet. `write: false` previews without touching the data repo. |
 | `render_invoice` | renders the PDF beside the record and runs the drift and A4 checks. |
 | `list_invoices` | stored invoices with exact per-currency totals, for the monthly overview. |
+| `update_status` | moves an invoice through `draft` → `sent` → `paid`, or `overdue` / `void`. |
+| `record_payment` | marks an invoice paid, recording the date, the amount (defaults to the total) and the method. |
 
 Numbers are derived from the documents already on disk, so a failed draft cannot
 burn one, and an existing document is never overwritten silently.
 
+## The lifecycle
+
+An invoice moves `draft` → `sent` → `paid`; `overdue` is set when the due date
+has passed unpaid, and `void` when it is cancelled. `record_payment` writes the
+settlement into the record and is idempotent, so re-recording the same payment
+keeps the first one rather than blanking it. Moving an invoice **away** from
+`paid` clears the recorded payment, so a record can never claim to be both
+settled and open.
+
+The sheet itself never changes when the status does — a piece of paper does not
+become different when the money arrives. Only the record, the dashboard and the
+`Zaplaceno` row on the detail page move.
+
 ## Command line
 
 ```sh
-npm run sheet -- --items 12          # preview a long sheet, --page N to paginate
-npm run new   -- draft.yaml          # write a record from a yaml draft (--dry to check)
-npm run pdf   -- 2026/2026-0001\ -\ Acme\ s.r.o..md
-npm run ui    -- --port 3000         # the dashboard
+npm run sheet  -- --items 12         # preview a long sheet, --page N to paginate
+npm run new    -- draft.yaml         # write a record from a yaml draft (--dry to check)
+npm run pdf    -- 2026/2026-0001\ -\ Acme\ s.r.o..md
+npm run list                         # the overview, in the terminal
+npm run list   -- --year 2026 --status paid --json
+npm run status -- 2026-0001 sent
+npm run status -- 2026-0001 paid --paid-on 2026-07-10 --method "bank transfer"
+npm run ui     -- --port 3000        # the dashboard
 npm run mcp                          # the MCP server on stdio
 npm run typecheck
 ```
 
+Every command takes `--data DIR` (default `~/TUNG/FAKTURY`, or `$INVOICER_DATA`)
+and `--profile PATH`, so any of them can be aimed at a throwaway directory.
 `npm run pdf` defaults `--profile` to `~/TUNG/FAKTURY/profile.yaml`.
 
 ## Dashboard
@@ -90,10 +111,10 @@ a hole, because a chart with gaps lies about the shape of the year.
   src/core/     schema · numbering · money · totals · labels · profile
   src/layout/   the sheet engine: box, metrics, pagination (+ golden snapshots)
   src/render/   model · markdown · html/css · chrome→pdf · logo
-  src/invoice/  the data repo: layout on disk, numbering, overview, monthly summary
+  src/invoice/  the data repo: layout on disk, numbering, overview, monthly summary, lifecycle, reports
   src/mcp/      the stdio server and its tools
   src/server/   the dashboard: fastify routes, templates, hand-rolled charts
-  src/cli/      sheet · new · pdf · ui · mcp
+  src/cli/      sheet · new · pdf · list · status · ui · mcp
   opencode/     the skill and the /invoice command (installed by the script)
 
 ~/TUNG/FAKTURY/                   # the data repo: carries IČO and IBAN
@@ -122,6 +143,8 @@ client: { name: Acme s.r.o., ico: "87654321", address: [...] }
 items:
   - { description: Platforma - tým, qty: "112", unit_price: "380" }
 status: draft            # draft | sent | paid | overdue | void
+paid:                    # written by record_payment; null while the invoice is open
+  { date: 2026-06-30, amount: "56800.00", method: bank transfer }
 ```
 
 Amounts are strings, not floats: money is carried in integer minor units
@@ -136,6 +159,8 @@ with the totals and the payment block on the last page.
 
 The dashboard runs locally and is read-only; containerising it for the Proxmox
 host with git sync and restic backups, and the extras (dunning letters, recurring
-retainers, Pohoda/ISDOC export), are still ahead. There is also no way yet to
-change an invoice's status after drafting — for now edit `status:` in the record
-and re-render.
+retainers, Pohoda/ISDOC export), are still ahead.
+
+The dashboard also stays read-only on purpose: statuses and payments are changed
+from chat or the CLI, never from a browser, so an exposed page can never rewrite
+the books.

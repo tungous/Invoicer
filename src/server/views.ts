@@ -435,6 +435,8 @@ export interface DetailView {
   /** formatted for display by the caller */
   total: string;
   variableSymbol: string;
+  /** the recorded settlement, when there is one; every value already formatted */
+  paid: { date: string; amount: string | null; method: string | null } | null;
   /** every money value already formatted */
   items: { description: string; qty: string; unit: string; unitPrice: string; total: string }[];
   sheet: string;
@@ -489,6 +491,14 @@ ${
       <tr><td class="dim">Splatnost</td><td class="right">${h(formatDate(view.due, 'cs'))}</td></tr>
       <tr><td class="dim">DUZP</td><td class="right">${h(formatDate(view.duzp, 'cs'))}</td></tr>
       <tr><td class="dim">Variabilní symbol</td><td class="right">${h(view.variableSymbol)}</td></tr>
+      ${
+        view.paid
+          ? `<tr><td class="dim">Zaplaceno</td><td class="right">${h(formatDate(view.paid.date, 'cs'))}` +
+            (view.paid.amount ? ` · <span class="amount">${h(view.paid.amount)}</span>` : '') +
+            (view.paid.method ? ` · ${h(view.paid.method)}` : '') +
+            `</td></tr>`
+          : ''
+      }
     </table>
   </div>
   <div class="panel">

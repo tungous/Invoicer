@@ -18,6 +18,7 @@ import { variableSymbol } from '../core/numbering';
 import { ItemSchema, PartySchema, PaymentSchema, parseInvoice } from '../core/schema';
 import { checkDocument, parseInvoiceDocument, renderSheetPages } from '../render/markdown';
 import { checkPdf, invoicePdf } from '../render/pdf';
+import { recordPayment, setInvoiceStatus } from '../invoice/update';
 import {
   DocumentExistsError,
   documentPath,
@@ -26,6 +27,7 @@ import {
   nextNumberFor,
   overview,
   pdfPathFor,
+  unknownNumberMessage,
   writeDocument,
   type Store,
 } from '../invoice/store';
@@ -177,13 +179,7 @@ function locate(store: Store, input: RenderInput): string {
   if (input.path) return resolve(input.path);
   if (input.number) {
     const found = findDocument(store.root, input.number);
-    if (!found) {
-      const known = overview(store.root).invoices.map((i) => i.number);
-      throw new Error(
-        `no invoice numbered ${input.number} in ${store.root}.` +
-          (known.length ? `\nKnown numbers: ${known.join(', ')}` : '\nThere are no invoices yet.'),
-      );
-    }
+    if (!found) throw new Error(unknownNumberMessage(store.root, input.number));
     return found.path;
   }
   throw new Error('render_invoice needs either number or path');
@@ -255,9 +251,84 @@ export function listInvoices(store: Store, input: ListInput): ListResult {
   return overview(store.root, input);
 }
 
+/* ---------------------------------------------------------------- lifecycle */
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const StatusEnum = z.enum(['draft', 'sent', 'paid', 'overdue', 'void']);
+
+export const UpdateStatusInputSchema = z.object({
+  number: z.string(),
+  status: StatusEnum,
+  /** the date the money arrived; only meaningful for `paid` */
+  paid_on: z.string().regex(ISO_DATE, 'expected YYYY-MM-DD').optional(),
+  /** defaults to the invoice total */
+  amount: z.union([z.string(), z.number()]).optional(),
+  method: z.string().optional(),
+  note: z.string().optional(),
+});
+
+export type UpdateStatusInput = z.infer<typeof UpdateStatusInputSchema>;
+
+export const StatusOutputSchema = z.object({
+  number: z.string(),
+  path: z.string(),
+  status: z.string(),
+  previous: z.string(),
+  currency: z.string(),
+  lang: z.string(),
+  paid: z.object({
+    date: z.string().nullable(),
+    amount: z.string().nullable(),
+    method: z.string().nullable(),
+  }),
+  /** what actually changed, so a no-op is visible as one */
+  changed: z.array(z.string()),
+  pages: z.number().int(),
+  sheet: z.string(),
+});
+
+export type UpdateStatusResult = z.infer<typeof StatusOutputSchema>;
+
+export function updateStatus(store: Store, input: UpdateStatusInput): UpdateStatusResult {
+  return setInvoiceStatus(store, {
+    number: input.number,
+    status: input.status,
+    ...(input.paid_on ? { paidOn: input.paid_on } : {}),
+    ...(input.amount !== undefined ? { amount: input.amount } : {}),
+    ...(input.method ? { method: input.method } : {}),
+    ...(input.note ? { note: input.note } : {}),
+  });
+}
+
+export const RecordPaymentInputSchema = z.object({
+  number: z.string(),
+  /** the date the money arrived; defaults to today */
+  date: z.string().regex(ISO_DATE, 'expected YYYY-MM-DD').optional(),
+  /** defaults to the invoice total */
+  amount: z.union([z.string(), z.number()]).optional(),
+  method: z.string().optional(),
+  note: z.string().optional(),
+});
+
+export type RecordPaymentInput = z.infer<typeof RecordPaymentInputSchema>;
+
+export function recordPaymentAsPaid(
+  store: Store,
+  input: RecordPaymentInput,
+): UpdateStatusResult {
+  return recordPayment(store, {
+    number: input.number,
+    ...(input.date ? { date: input.date } : {}),
+    ...(input.amount !== undefined ? { amount: input.amount } : {}),
+    ...(input.method ? { method: input.method } : {}),
+    ...(input.note ? { note: input.note } : {}),
+  });
+}
+
 /* The store's hand-written types must describe exactly what the schemas
  * advertise: if either side drifts, one of these stops compiling. */
 type Matches<Shape, Declared extends Shape> = Declared;
 type _Draft = Matches<z.infer<typeof DraftOutputSchema>, DraftResult>;
 type _Render = Matches<z.infer<typeof RenderOutputSchema>, RenderResult>;
 type _List = Matches<z.infer<typeof ListOutputSchema>, ListResult>;
+type _Status = Matches<z.infer<typeof StatusOutputSchema>, UpdateStatusResult>;

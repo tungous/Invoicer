@@ -64,13 +64,15 @@ afterAll(async () => {
 
 describe('the mcp server', () => {
   it(
-    'advertises exactly three tools with descriptions',
+    'advertises exactly five tools with descriptions',
     async () => {
       const { tools } = await client.listTools();
       expect(tools.map((t) => t.name).sort()).toEqual([
         'draft_invoice',
         'list_invoices',
+        'record_payment',
         'render_invoice',
+        'update_status',
       ]);
       for (const tool of tools) {
         expect(tool.description ?? '', tool.name).not.toBe('');
@@ -171,6 +173,53 @@ describe('the mcp server', () => {
       expect(result.isError).toBe(true);
       expect(textOf(result)).toMatch(/no invoice numbered 2026-9999/);
       expect(textOf(result)).toMatch(/2026-0001/);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'moves an invoice through its lifecycle without changing the sheet',
+    async () => {
+      const before = readFileSync(join(dataRoot, '2026', '2026-0002 - Acme s.r.o..md'), 'utf8');
+      const updated = await callOk<{
+        status: string;
+        previous: string;
+        changed: string[];
+        sheet: string;
+      }>('update_status', { number: '2026-0002', status: 'sent' });
+
+      expect(updated.previous).toBe('draft');
+      expect(updated.status).toBe('sent');
+      expect(updated.changed).toEqual(['stav draft → sent']);
+      expect(updated.sheet).toContain('[ Faktura ]');
+
+      const after = readFileSync(join(dataRoot, '2026', '2026-0002 - Acme s.r.o..md'), 'utf8');
+      expect(after).toContain('status: sent');
+      // the sheet is generated, so the body is byte-identical across the change
+      const bodyOf = (text: string): string => text.slice(text.indexOf('```'));
+      expect(bodyOf(after)).toBe(bodyOf(before));
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'records a payment and shows it in the overview',
+    async () => {
+      const paid = await callOk<{
+        status: string;
+        paid: { date: string; amount: string; method: string | null };
+      }>('record_payment', { number: '2026-0002', date: '2026-06-30', method: 'bank transfer' });
+
+      expect(paid.status).toBe('paid');
+      expect(paid.paid).toEqual({ date: '2026-06-30', amount: '56800.00', method: 'bank transfer' });
+
+      const settled = await callOk<{ count: number; invoices: { number: string; status: string }[] }>(
+        'list_invoices',
+        { status: 'paid' },
+      );
+      expect(settled.count).toBe(1);
+      expect(settled.invoices).toHaveLength(1);
+      expect(settled.invoices[0]).toMatchObject({ number: '2026-0002', status: 'paid' });
     },
     TIMEOUT,
   );

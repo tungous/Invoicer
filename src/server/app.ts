@@ -11,6 +11,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import { dec, decToMinor } from '../core/money';
 import { computeTotals } from '../core/totals';
 import { dashboard as buildDashboard } from '../invoice/summary';
 import { findDocument, pdfPathFor, recordSummaries, type Store } from '../invoice/store';
@@ -122,6 +123,18 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         currency: invoice.currency,
         total: format(totals.totalDueMinor),
         variableSymbol: invoice.variable_symbol ?? '',
+        paid: invoice.paid?.date
+          ? {
+              date: invoice.paid.date,
+              amount:
+                invoice.paid.amount === null || invoice.paid.amount === undefined
+                  ? null
+                  : format(
+                      decToMinor(dec(String(invoice.paid.amount)), store.profile.defaults.decimals),
+                    ),
+              method: invoice.paid.method ?? null,
+            }
+          : null,
         items: totals.lines.map((line) => ({
           description: line.description + (line.detail ? ` — ${line.detail}` : ''),
           qty: line.qty,

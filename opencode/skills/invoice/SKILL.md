@@ -10,13 +10,15 @@ Bank details and print settings come from the profile in the data repo
 (`~/TUNG/FAKTURY/profile.yaml`). Never type the issuer's details from memory —
 they are already in the profile, and the tools merge them in.
 
-Three MCP tools, in the order they are used:
+Five MCP tools:
 
 | Tool | What it does |
 | --- | --- |
 | `invoicer.draft_invoice` | writes the real structured record (`<year>/<number> - <client>.md`) and returns the rendered terminal sheet |
 | `invoicer.render_invoice` | renders the print-ready A4 PDF from that record, and verifies both |
 | `invoicer.list_invoices` | lists stored invoices with exact per-currency totals |
+| `invoicer.update_status` | moves an invoice through its lifecycle (`draft` → `sent` → `paid`, or `overdue` / `void`) |
+| `invoicer.record_payment` | marks an invoice paid, recording when, how much and how |
 
 ## Workflow
 
@@ -30,6 +32,25 @@ Three MCP tools, in the order they are used:
    in your reply, in a code block, so the user can approve what was saved.
 4. **Render.** When the user wants the print copy — "render it", "make the PDF",
    "send it" — call `render_invoice` with the number, and report the PDF path.
+5. **Track it.** When the user says it went out, call `update_status` with
+   `status: "sent"`. When they say it was paid ("Acme paid", "it's settled"),
+   call `record_payment` — the amount defaults to the total, so you only need the
+   date and method if you have them.
+
+## Lifecycle
+
+`draft` → `sent` → `paid` is the normal path; `overdue` is set when the due date
+has passed unpaid, and `void` when the invoice is cancelled.
+
+- `record_payment` sets `paid` and records `date`, `amount` (defaults to the
+  invoice total) and `method`. It is idempotent: calling it twice keeps the first
+  settlement, so re-recording is safe.
+- Moving an invoice **away** from `paid` clears the recorded payment, so a record
+  can never claim to be both settled and open.
+- The printed sheet never changes when the status does — a piece of paper does not
+  become different when the money arrives. Only the record and the dashboard move.
+- Recording a payment does **not** rewrite the PDF; only re-render if the
+  invoice's actual content changed.
 
 ## Rules
 
@@ -47,9 +68,9 @@ Three MCP tools, in the order they are used:
   DUZP defaults to the issue date.
 - Types: `invoice` (Faktura), `proforma` (Proforma), `credit_note` (Dobropis).
   Proformas and credit notes take a suffix, e.g. `2026-0007P` / `2026-0007C`.
-- `status` is `draft` | `sent` | `paid` | `overdue` | `void`, set at draft time.
-  There is no tool yet to change it afterwards: edit `status:` in the record's
-  front matter and re-render.
+- `status` is `draft` | `sent` | `paid` | `overdue` | `void`. You may set it at
+  draft time, but prefer `update_status` / `record_payment` afterwards — they keep
+  the front matter and the derived fields consistent.
 
 ## Where things live
 
@@ -65,8 +86,16 @@ Three MCP tools, in the order they are used:
 From the app repo (`~/TUNG/invoicer`):
 
 ```sh
-npm run sheet -- --items 12      # preview a long sheet
-npm run new  -- invoice.yaml     # write a record from a yaml draft
-npm run pdf  -- 2026/2026-0001\ -\ Acme\ s.r.o..md
-npm run mcp                      # the MCP server on stdio
+npm run sheet  -- --items 12      # preview a long sheet
+npm run new    -- invoice.yaml    # write a record from a yaml draft
+npm run pdf    -- 2026/2026-0001\ -\ Acme\ s.r.o..md
+npm run list                      # the overview, with per-currency totals
+npm run list   -- --year 2026 --status paid --json
+npm run status -- 2026-0001 sent
+npm run status -- 2026-0001 paid --paid-on 2026-07-10 --method "bank transfer"
+npm run ui                        # the dashboard, read-only, on http://127.0.0.1:3000
+npm run mcp                       # the MCP server on stdio
 ```
+
+Every command takes `--data DIR` (default `~/TUNG/FAKTURY`, or `$INVOICER_DATA`)
+and `--profile PATH`, so you can aim any of them at a throwaway directory.

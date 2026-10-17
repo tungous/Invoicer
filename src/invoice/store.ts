@@ -162,6 +162,15 @@ export function findDocument(root: string, number: string): StoredDocument | und
   return listing(root).documents.find((d) => d.number === wanted);
 }
 
+/** A failure that tells the caller which numbers do exist. */
+export function unknownNumberMessage(root: string, number: string): string {
+  const known = recordSummaries(root).records.map((r) => r.number);
+  return (
+    `no invoice numbered ${number} in ${root}.` +
+    (known.length > 0 ? `\nKnown numbers: ${known.join(', ')}` : '\nThere are no invoices yet.')
+  );
+}
+
 export interface ListedInvoice {
   number: string;
   path: string;
