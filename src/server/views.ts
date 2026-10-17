@@ -442,6 +442,8 @@ export interface DetailView {
   sheet: string;
   drifted: boolean;
   hasPdf: boolean;
+  /** whether an ISDOC export is already on disk; the route generates one if not */
+  hasIsdoc: boolean;
   mark: string;
   /** the record path, absolute */
   path: string;
@@ -471,6 +473,7 @@ ${
 
 <div class="actions">
   <a class="button" href="/invoices/${h(view.number)}/pdf">PDF</a>
+  <a class="button" href="/invoices/${h(view.number)}/isdoc">ISDOC</a>
   <a class="button" href="/invoices/${h(view.number)}/sheet">List .txt</a>
 </div>
 
@@ -506,6 +509,7 @@ ${
     <table>
       <tr><td class="dim">Záznam</td><td class="right" title="${h(view.path)}">${h(view.fileName)}</td></tr>
       <tr><td class="dim">PDF</td><td class="right">${view.hasPdf ? 'na disku' : '<span class="dim">vygeneruje se při otevření</span>'}</td></tr>
+      <tr><td class="dim">ISDOC</td><td class="right">${view.hasIsdoc ? 'na disku' : '<span class="dim">vygeneruje se při otevření</span>'}</td></tr>
       <tr><td class="dim">Kontrola</td><td class="right">${view.drifted ? badge('overdue') : '<span class="badge good">v pořádku</span>'}</td></tr>
     </table>
   </div>

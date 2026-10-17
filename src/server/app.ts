@@ -13,8 +13,15 @@ import { basename } from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { dec, decToMinor } from '../core/money';
 import { computeTotals } from '../core/totals';
+import { isdocXml } from '../export/isdoc';
 import { dashboard as buildDashboard } from '../invoice/summary';
-import { findDocument, pdfPathFor, recordSummaries, type Store } from '../invoice/store';
+import {
+  findDocument,
+  isdocPathFor,
+  pdfPathFor,
+  recordSummaries,
+  type Store,
+} from '../invoice/store';
 import { fontFaceCss } from '../render/fonts';
 import { checkDocument, extractSheet, parseInvoiceDocument } from '../render/markdown';
 import { invoicePdf } from '../render/pdf';
@@ -145,6 +152,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         sheet: extractSheet(document.body),
         drifted: checkDocument(text, store.profile).length > 0,
         hasPdf: existsSync(pdfPathFor(found.path)),
+        hasIsdoc: existsSync(isdocPathFor(found.path)),
         mark,
         path: found.path,
         fileName: basename(found.path),
@@ -186,6 +194,31 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       .type('application/pdf')
       .header('content-disposition', `inline; filename*=UTF-8''${encodeURIComponent(name)}`)
       .send(bytes);
+  });
+
+  app.get('/invoices/:number/isdoc', async (req, reply) => {
+    const { number } = req.params as { number: string };
+    const found = findDocument(store.root, number);
+    if (!found) return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
+
+    // Like the PDF route, this writes nothing: an export that is not on disk is
+    // generated in memory, so viewing one can never change the books.
+    const cached = isdocPathFor(found.path);
+    let xml: string;
+    if (existsSync(cached)) {
+      xml = readFileSync(cached, 'utf8');
+    } else {
+      const document = parseInvoiceDocument(readFileSync(found.path, 'utf8'), {
+        vatRegistered: store.profile.issuer.vat_registered,
+      });
+      xml = isdocXml(document.invoice, store.profile, store.profile.defaults.decimals).xml;
+    }
+
+    const name = basename(found.path).replace(/\.md$/, '.isdoc');
+    return reply
+      .type('application/xml; charset=utf-8')
+      .header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`)
+      .send(xml);
   });
 
   app.setNotFoundHandler(async (req, reply) => {

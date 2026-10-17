@@ -128,12 +128,12 @@ npm run ui -- --port 3000 --data ~/TUNG/FAKTURY
 A terminal-styled page over the same data: totals for the year and all time,
 what is outstanding and how late, a per-currency 12-month chart drawn as an SVG
 (and available as text), a breakdown by status and by client, and every invoice
-with its sheet, its PDF and a drift check.
+with its sheet, its PDF, its ISDOC and a drift check.
 
 The process is **strictly read-only**. Drafting and rendering are the tools' job,
 so this can be pointed at the live data folder without any risk of it writing
-something you did not ask for — even a PDF viewed before it exists is rendered in
-memory and written nowhere.
+something you did not ask for — even a PDF or an ISDOC viewed before one exists is
+generated in memory and written nowhere.
 
 Amounts are summed in integer minor units and only formatted at the very edge,
 and **currencies are never added together**: a EUR invoice is reported as EUR.

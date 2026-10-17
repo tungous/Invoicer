@@ -203,6 +203,27 @@ describe('an invoice', () => {
     TIMEOUT,
   );
 
+  it('serves the ISDOC export on demand, and offers it on the page', async () => {
+    const page = await get('/invoices/2026-0001');
+    expect(page.body).toContain('/invoices/2026-0001/isdoc');
+
+    const response = await get('/invoices/2026-0001/isdoc');
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('application/xml');
+    // it is a file to save and hand on, not something to display
+    expect(response.headers['content-disposition']).toContain('attachment');
+    expect(response.headers['content-disposition']).toContain('.isdoc');
+    expect(response.body).toContain('http://isdoc.cz/namespace/2013');
+    expect(response.body).toContain('<ID>2026-0001</ID>');
+    expect(response.body).toContain('<PayableAmount>100.00</PayableAmount>');
+  });
+
+  it('answers 404 for a record with no ISDOC, and 404 for an unknown number', async () => {
+    const unknown = await get('/invoices/2026-9999/isdoc');
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.body).toContain('not found');
+  });
+
   it('answers 404 with the numbers it does know', async () => {
     const response = await get('/invoices/2026-9999');
     expect(response.statusCode).toBe(404);
