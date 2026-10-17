@@ -37,20 +37,37 @@ sudo usermod -aG docker "$USER"      # then log out and back in
 The data repo needs a **private** remote. It carries the IČO and the IBAN, so it
 must never be public, even though the app repo can be. `~/TUNG/FAKTURY` is already
 a git repo on `main` (`.gitignore`d, with `profile.yaml` committed) and has no
-remote yet — create a private one and push:
+remote yet.
+
+**Recommended: a bare repo on this host.** The server is on the whole time and the
+two machines are on the same network, so there is nothing a third party adds here
+— and the client data then never leaves your own machines. On the server:
 
 ```sh
-cd ~/TUNG/FAKTURY
-git remote add origin <private-repo-url>
-git push -u origin main
+sudo mkdir -p /srv/git && sudo chown "$USER":"$USER" /srv/git
+git init --bare -b main /srv/git/faktury.git
+git init --bare -b main /srv/git/invoicer.git
 ```
+
+Then, on the Mac (once per repo), add it and push:
+
+```sh
+cd ~/TUNG/FAKTURY && git remote add origin tungovo:/srv/git/faktury.git && git push -u origin main
+cd ~/TUNG/invoicer && git remote add origin tungovo:/srv/git/invoicer.git && git push -u origin main
+```
+
+The remote is the local filesystem path on the server, so the timer pulls over
+plain git with no keys, no network and no account. (A private GitHub or GitLab repo
+works identically if you would rather have an off-site copy as well — add it as a
+second remote and push to both. That is the only case in this guide where the data
+leaves the house.)
 
 ## 1. Clone the app and the data repo
 
 ```sh
 sudo mkdir -p /srv && cd /srv
-sudo git clone <app-repo-url> invoicer
-sudo git clone <private-data-repo-url> faktury
+git clone /srv/git/invoicer.git invoicer
+git clone /srv/git/faktury.git faktury
 sudo chown -R "$USER":"$USER" /srv/invoicer /srv/faktury
 ```
 
