@@ -1,14 +1,21 @@
 [Unit]
-Description=Nightly restic backup of the FAKTURY data repo
+Description=Monthly restic backup of the FAKTURY data repo
 
 [Timer]
-# 03:30, with jitter. The jitter is not for load here so much as to avoid landing
-# on the same minute as OMV's own nightly work; the repo is tiny either way.
-OnCalendar=*-*-* 03:30:00
+# The first of the month at 03:30, with jitter. Monthly rather than nightly: the
+# books change a handful of times a month, and the copies that protect against
+# losing a day are the live ones — the Mac's repo and the bare repo on md0. This
+# snapshot is the copy on a *different disk*, which is what makes losing the whole
+# array survivable. Treating it as the daily safety net would be asking it to do a
+# job three other copies already do.
+#
+# The jitter is not for load so much as to avoid landing on the same minute as
+# OMV's own nightly work; the repo is tiny either way.
+OnCalendar=*-*-01 03:30:00
 RandomizedDelaySec=30min
-# If the box is off or busy at 03:30, run the backup as soon as it can rather
-# than skipping the night. A backup that quietly does not happen on the nights
-# something unusual happened is worse than no schedule at all.
+# If the box is off on the first, run as soon as it can rather than skipping the
+# month. This mattered when a miss cost a day; it matters more now that a miss
+# costs a month and leaves a two-month hole in the history.
 Persistent=true
 Unit=invoicer-backup.service
 

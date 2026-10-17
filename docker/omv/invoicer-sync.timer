@@ -1,13 +1,19 @@
 [Unit]
-Description=Pull the FAKTURY data repo every five minutes
+Description=Fallback pull of the FAKTURY data repo (the push hook is the normal trigger)
 
 [Timer]
-# Shortly after boot, then every five minutes. The sync is cheap — a git fetch
-# against a bare repo on the same filesystem — so the interval is chosen to keep
-# the dashboard's staleness below the threshold where anyone would notice, not to
-# save work.
+# Normally this unit is started by the bare repo's post-receive hook
+# (docker/omv/faktury-post-receive), which fires the moment a push lands — so the
+# usual case is a dashboard that is current within a second of an invoice being
+# written, with nothing polling in between.
+#
+# What is left here is the net under that hook. A hook that stopped running would
+# leave the dashboard serving a stale year and not saying so, and an hourly `git
+# fetch` against a repo on the same disk costs nothing to keep as the answer.
+# Hourly rather than five-minutely because this is no longer the mechanism, only
+# the backstop.
 OnBootSec=2min
-OnUnitActiveSec=5min
+OnUnitActiveSec=1h
 Unit=invoicer-sync.service
 
 [Install]

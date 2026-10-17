@@ -46,14 +46,16 @@ fi
 echo "restic-backup: backing up $DIR"
 restic backup --tag "$TAG" "$DIR"
 
-# Fourteen dailies, eight weeklies, twenty-four monthlies: a rolling year and a
-# bit, which for a one-person business is more than enough to catch a mistake.
+# Sixty monthlies: five years, which is how long the documents have to stay
+# producible. The cadence is monthly (see docker/omv/invoicer-backup.timer), so
+# daily and weekly counts would only describe snapshots that never happen — not a
+# tighter net, just a longer list of things that do not exist. Five years costs
+# almost nothing at this size either way: restic stores each snapshot as a delta
+# against the last.
 echo "restic-backup: applying the retention policy"
 restic forget \
   --tag "$TAG" \
-  --keep-daily 14 \
-  --keep-weekly 8 \
-  --keep-monthly 24 \
+  --keep-monthly 60 \
   --prune
 
 echo "restic-backup: done"

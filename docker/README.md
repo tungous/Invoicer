@@ -22,10 +22,15 @@ Mac  ~/TUNG/FAKTURY                     NAS  OpenMediaVault, 192.168.1.2
                                          ├─ faktury/           clone — the books
                                          └─ invoicer/          clone — the app
 
-mac/push-books.sh ──commit + push────►  invoicer-sync.timer   every 5 min, fast-forward only
-                                                              ▼
-                                        invoicer-ui  ───────────────►  :3000 on the LAN
-                                        invoicer-backup.timer  03:30 ─► sdb1, restic
+mac/push-books.sh ──commit + push────►  faktury.git   the bare origin
+                                          └─ hooks/post-receive ──► invoicer-sync.service
+                                                                     │ fast-forward only
+                                                                     ▼
+                                                            faktury/ clone ──► invoicer-ui
+                                                                               :3000 on the LAN
+
+invoicer-sync.timer     hourly ── the net: the same service, if the hook ever stops
+invoicer-backup.timer   1st    ── sdb1, restic
 ```
 
 Both repositories are hosted on the NAS as **bare repositories**, so the client
@@ -60,6 +65,12 @@ install -d -m 755 "$SDB1/media/invoicer/restic"
 git clone "$MD0/git/faktury.git" "$MD0/faktury"
 git clone "$MD0/git/invoicer.git" "$MD0/invoicer"
 
+# The push hook: what makes the dashboard follow a push rather than a clock. A copy
+# rather than a symlink into the app clone, so a broken app clone cannot stop the
+# Mac from pushing.
+install -m 755 "$MD0/invoicer/docker/omv/faktury-post-receive" \
+  "$MD0/git/faktury.git/hooks/post-receive"
+
 docker build -f "$MD0/invoicer/docker/Dockerfile" -t invoicer-ui:local "$MD0/invoicer"
 ```
 
@@ -87,8 +98,9 @@ the container exiting with `ERR_MODULE_NOT_FOUND` on start.
 | Where | What | When |
 | --- | --- | --- |
 | Mac | `mac/push-books.sh` (launchd, `WatchPaths`) | when the books change |
-| NAS | `invoicer-sync.timer` | every 5 min |
-| NAS | `invoicer-backup.timer` | 03:30, jittered |
+| NAS | `faktury.git/hooks/post-receive` | on push — the normal path |
+| NAS | `invoicer-sync.timer` | hourly — the net under the hook |
+| NAS | `invoicer-backup.timer` | the 1st, jittered |
 
 ### Mac: commit and push
 
@@ -128,23 +140,47 @@ longer a tick behind it that would have finished the job later. The commit stays
 either way, and the next write to the books triggers another attempt. To remove
 the agent: `launchctl bootout gui/"$(id -u)"/com.tung.invoicer-push`.
 
-### NAS: sync every five minutes
+### NAS: sync on push
+
+The clone moves forward because the bare repo's `post-receive` hook says so, the
+moment a push lands — so a written invoice is on the dashboard in about a second,
+with nothing polling in between. The hook does no work itself: it starts
+`invoicer-sync.service`, the same unit the timer starts, so there is one piece of
+sync logic and two things that can start it, and the result lands in the journal
+with the rest of the sync history.
 
 ```sh
+MD0=/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce
+
+install -m 755 docker/omv/faktury-post-receive "$MD0/git/faktury.git/hooks/post-receive"
+
 cp docker/omv/invoicer-sync.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now invoicer-sync.timer
+systemctl restart invoicer-sync.timer
 
-systemctl list-timers 'invoicer-*'           # is the next run scheduled?
-journalctl -u invoicer-sync.service -n 20    # did the last one work?
+systemctl list-timers 'invoicer-*'           # hourly is the net, not the mechanism
+journalctl -u invoicer-sync.service -n 20    # did the last sync work?
 ```
+
+Prove it rather than trusting the file's presence: push a commit and watch a run
+appear in the journal within a second, or simply compare the clone with what was
+pushed.
+
+```sh
+git -C /srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/faktury log --oneline -1
+```
+
+A hook that silently stopped running would leave a dashboard that is stale and not
+saying so, so an hourly `git fetch` stays behind it. That is the entire reason the
+timer survives: not to sync the books, but to rule out the one failure the books
+cannot show.
 
 The sync is strictly fast-forward: it never merges, never rebases and never
 discards. If the clone is dirty it **refuses** and says so, because that means
 something wrote to the books on the NAS, which should never happen — the whole
 point of the read-only mount is that it cannot.
 
-### NAS: backup at 03:30
+### NAS: backup on the first of the month
 
 ```sh
 install -d -m 700 /etc/invoicer
@@ -166,11 +202,18 @@ that cannot be recovered from the snapshots — that is what encryption means �
 losing it loses the backups while leaving them intact and unreadable. It is
 deliberately generated without being printed.
 
-Retention is 14 daily, 8 weekly and 24 monthly, tagged `invoicer`, so
-`restic snapshots --tag invoicer` is the whole history of the books and nothing
-else that might share the repository later. Every PDF is kept as well, even though
-it can be regenerated: a backup is not the place to be clever about what could be
-recreated.
+Retention is sixty monthly snapshots, tagged `invoicer`, so `restic snapshots
+--tag invoicer` is the whole history of the books and nothing else that might
+share the repository later. Sixty months is five years — how long the documents
+have to stay producible — and since restic stores each snapshot as a delta against
+the last, the other fifty-nine cost almost nothing at this size. Every PDF is kept
+as well, even though it can be regenerated: a backup is not the place to be clever
+about what could be recreated.
+
+Monthly is enough because this snapshot is not the only copy. The Mac's repo and
+the bare repo on `md0` are both live, so losing a day is not a scenario this has to
+cover; losing the array is, and that is what `sdb1` being a different physical disk
+buys.
 
 ### The restore drill
 
@@ -196,11 +239,11 @@ writes the snapshot back out and compares it byte for byte.
 sudo /srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/omv/update.sh
 ```
 
-Pulls, rebuilds the image and recreates the stack. It is deliberately **not** a
-timer, unlike the data sync: data changes constantly and a stale dashboard is only
-annoying, whereas code changes on purpose and an unattended rebuild means a bad
-commit can take the dashboard down while nobody is watching — on the one service
-that shows the books.
+Pulls, rebuilds the image and recreates the stack. It is deliberately **not**
+automatic, unlike the data sync: a stale dashboard is only annoying and fixes
+itself on the next push, whereas an unattended rebuild means a bad commit can take
+the dashboard down while nobody is watching — on the one service that shows the
+books.
 
 ## When something is wrong
 
@@ -208,6 +251,7 @@ that shows the books.
 | --- | --- |
 | Page empty, `/health` says `"invoices":0` | the mount or `INVOICER_DATA` is not the clone |
 | Dashboard stale, no commits on the NAS | the Mac agent is not pushing: `tail ~/Library/Logs/invoicer-push.log` |
+| Commits on the NAS but the dashboard is behind | the push hook did not run: `ls -l /srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/git/faktury.git/hooks/post-receive` — it must be executable. The hourly timer catches up regardless |
 | `push failed after 4 attempts` in the log | ssh to the NAS is broken — key rotated, remote moved. The commit is local and safe, and the next books change retries |
 | Nothing in the log after a draft | the watch fires on paths under the repo root; check `launchctl print gui/"$(id -u)"/com.tung.invoicer-push \| grep -i watch` |
 | `git-sync: refusing to sync` | something wrote to the clone on the NAS — inspect it, then commit or discard. It is mounted read-only, so this should be impossible |

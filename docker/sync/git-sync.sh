@@ -6,8 +6,11 @@
 # If the tree is dirty, something wrote here that should not have, and refusing is
 # the honest response — a backup and a human should look before anything is lost.
 #
-# Drive it with docker/omv/invoicer-sync.timer — that unit holds this host's
-# exact paths — or run it by hand with the same environment:
+# Started by the NAS bare repo's post-receive hook
+# (docker/omv/faktury-post-receive) the moment the Mac pushes, with
+# docker/omv/invoicer-sync.timer as the hourly net underneath in case that hook
+# ever stops running — those units hold this host's exact paths. Or run it by hand
+# with the same environment:
 #
 #   INVOICER_DATA_DIR=<the clone> docker/sync/git-sync.sh
 

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Installed on the NAS as  <MD0>/git/faktury.git/hooks/post-receive
+#
+# This is what makes the dashboard follow an invoice instead of a clock: the push
+# is the trigger. git runs this as the user who pushed — root, over ssh — once the
+# refs are already updated.
+#
+# It deliberately does no work of its own. The clone is moved forward by
+# invoicer-sync.service, the same unit the timer starts, so there is one piece of
+# sync logic and two things that can start it. Going through the unit rather than
+# running the script here also puts the result in the journal, with the rest of the
+# sync history.
+#
+# A failure here must not look like a failed push. The refs are updated, so the
+# Mac's job is done, and a non-zero exit would make git report an error for a push
+# that actually succeeded — which would send the Mac's retry loop chasing a problem
+# that does not exist. Hence the `exit 0`: the hourly timer stands behind this, so
+# a warning is the honest response and the net catches up.
+
+/usr/bin/systemctl start invoicer-sync.service \
+  || echo "post-receive: could not start invoicer-sync.service; the hourly timer will catch up" >&2
+
+exit 0

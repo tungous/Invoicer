@@ -32,5 +32,7 @@ Environment=INVOICER_BRANCH=main
 ExecStart=/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/sync/git-sync.sh
 
 # Fetching into a root-owned clone as root; nothing about that should ever be
-# able to gain a privilege. There is no hook in this repo for it to run anyway.
+# able to gain a privilege. This clone carries no hooks of its own — the only hook
+# in the setup is in the bare repo next door, and it does nothing but start this
+# unit.
 NoNewPrivileges=yes

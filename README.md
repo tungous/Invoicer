@@ -197,9 +197,9 @@ with the totals and the payment block on the last page.
 
 ## Serving it on the NAS
 
-The Mac writes invoices; the NAS reads them. `docker/` holds the container and the
-two systemd timers that keep the clone current and the books backed up; `mac/`
-holds the launchd agent that commits and pushes from the Mac:
+The Mac writes invoices; the NAS reads them. `docker/` holds the container, the
+push hook and the systemd timers that keep the clone current and the books backed
+up; `mac/` holds the launchd agent that commits and pushes from the Mac:
 
 ```sh
 cd docker
@@ -214,8 +214,8 @@ drill and troubleshooting — in `docker/README.md`.
 
 ## Not built yet
 
-Deployed and running on the NAS: the dashboard, the five-minute data sync, the
-nightly restic backup, and the Mac-side commit-and-push agent — all four verified,
+Deployed and running on the NAS: the dashboard, the sync that follows a push, the
+monthly restic backup, and the Mac-side commit-and-push agent — all four verified,
 including a real restore out of the snapshot. Of the extras, ISDOC export is done;
 dunning letters, recurring retainers and a Pohoda export are still ahead.
 
