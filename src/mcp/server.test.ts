@@ -64,11 +64,12 @@ afterAll(async () => {
 
 describe('the mcp server', () => {
   it(
-    'advertises exactly five tools with descriptions',
+    'advertises exactly six tools with descriptions',
     async () => {
       const { tools } = await client.listTools();
       expect(tools.map((t) => t.name).sort()).toEqual([
         'draft_invoice',
+        'export_isdoc',
         'list_invoices',
         'record_payment',
         'render_invoice',
@@ -147,6 +148,36 @@ describe('the mcp server', () => {
       expect(rendered.pdfPath).toBe(join(dataRoot, '2026', '2026-0001 - Acme s.r.o..pdf'));
       expect(readFileSync(rendered.pdfPath).subarray(0, 5).toString()).toBe('%PDF-');
       expect(rendered.bytes).toBeGreaterThan(10_000);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'exports the same record as ISDOC',
+    async () => {
+      const exported = await callOk<{
+        isdocPath: string;
+        documentType: number;
+        uuid: string;
+        bytes: number;
+        drifted: boolean;
+        problems: string[];
+        xml?: string;
+      }>('export_isdoc', { number: '2026-0001', inline: true });
+
+      expect(exported.problems).toEqual([]);
+      expect(exported.drifted).toBe(false);
+      expect(exported.documentType).toBe(1);
+      expect(exported.isdocPath).toBe(join(dataRoot, '2026', '2026-0001 - Acme s.r.o..isdoc'));
+      expect(existsSync(exported.isdocPath)).toBe(true);
+
+      const xml = readFileSync(exported.isdocPath, 'utf8');
+      expect(xml).toContain('http://isdoc.cz/namespace/2013');
+      expect(xml).toContain('<ID>2026-0001</ID>');
+      expect(xml).toContain('<PayableAmount>56800.00</PayableAmount>');
+      // the inline copy is the document that was written, and names the same id
+      expect(exported.xml).toBe(xml);
+      expect(xml).toContain(`<UUID>${exported.uuid}</UUID>`);
     },
     TIMEOUT,
   );

@@ -1,6 +1,6 @@
 ---
 name: Invoice
-description: Use when the user wants to create, draft, render, print, or look up an invoice (faktura) or a monthly invoice overview for TUNG / Thanh Tung Mai. Covers the chat workflow — writing the record, producing the print-ready A4 PDF, and listing totals.
+description: Use when the user wants to create, draft, render, print, export, track or look up an invoice (faktura) or a monthly invoice overview for TUNG / Thanh Tung Mai. Covers the chat workflow — writing the record, the print-ready A4 PDF, the ISDOC e-invoice, status and payment tracking, and listing totals.
 ---
 
 # Invoice
@@ -10,12 +10,13 @@ Bank details and print settings come from the profile in the data repo
 (`~/TUNG/FAKTURY/profile.yaml`). Never type the issuer's details from memory —
 they are already in the profile, and the tools merge them in.
 
-Five MCP tools:
+Six MCP tools:
 
 | Tool | What it does |
 | --- | --- |
 | `invoicer.draft_invoice` | writes the real structured record (`<year>/<number> - <client>.md`) and returns the rendered terminal sheet |
 | `invoicer.render_invoice` | renders the print-ready A4 PDF from that record, and verifies both |
+| `invoicer.export_isdoc` | writes the ISDOC 6.0.2 e-invoice beside the record, for an accountant |
 | `invoicer.list_invoices` | lists stored invoices with exact per-currency totals |
 | `invoicer.update_status` | moves an invoice through its lifecycle (`draft` → `sent` → `paid`, or `overdue` / `void`) |
 | `invoicer.record_payment` | marks an invoice paid, recording when, how much and how |
@@ -36,6 +37,10 @@ Five MCP tools:
    `status: "sent"`. When they say it was paid ("Acme paid", "it's settled"),
    call `record_payment` — the amount defaults to the total, so you only need the
    date and method if you have them.
+6. **Account for it.** When the invoice goes to an accountant or an accounting
+   system — "the ISDOC", "for the accountant", "the data file" — call
+   `export_isdoc` with the number, and report the file path. Do not paste the XML
+   into the reply unless the user asks for it.
 
 ## Lifecycle
 
@@ -51,6 +56,23 @@ has passed unpaid, and `void` when the invoice is cancelled.
   become different when the money arrives. Only the record and the dashboard move.
 - Recording a payment does **not** rewrite the PDF; only re-render if the
   invoice's actual content changed.
+
+## ISDOC
+
+`export_isdoc` writes `<number> - <client>.isdoc` beside the record: ISDOC 6.0.2,
+the Czech national e-invoicing format, built from the same record as the PDF so the
+two cannot disagree. It is the file an accountant reads; the suite validates every
+generated document against the official schema.
+
+- It wants a street, a building number, a city and a postal zone as separate
+  fields, while `address` is free-form lines. Czech addresses are split
+  automatically, and anything that cannot be split is left empty rather than
+  guessed. If a client's address needs to be exact, set `address_parts` on the
+  party (`street`, `building_number`, `city`, `postal_code`, `country`).
+- The issuer is not a VAT payer, so the document carries a single 0 % category and
+  no tax anywhere.
+- Recording a payment or changing a status does not change the ISDOC either: it
+  describes the invoice, not its settlement.
 
 ## Rules
 
@@ -80,6 +102,8 @@ has passed unpaid, and `void` when the invoice is cancelled.
 - PDF: rendered beside its record, `... - <client>.pdf`. One A4 page unless the
   items do not fit, in which case it continues on further pages with the column
   header repeated and the totals on the last page.
+- ISDOC: written beside its record, `... - <client>.isdoc`. The PDF and the ISDOC
+  are gitignored in the data repo — both are generated from the record.
 
 ## Without chat
 
@@ -89,6 +113,7 @@ From the app repo (`~/TUNG/invoicer`):
 npm run sheet  -- --items 12      # preview a long sheet
 npm run new    -- invoice.yaml    # write a record from a yaml draft
 npm run pdf    -- 2026/2026-0001\ -\ Acme\ s.r.o..md
+npm run isdoc  -- 2026-0001       # the Czech e-invoice, beside the record
 npm run list                      # the overview, with per-currency totals
 npm run list   -- --year 2026 --status paid --json
 npm run status -- 2026-0001 sent

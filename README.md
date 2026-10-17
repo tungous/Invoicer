@@ -44,6 +44,7 @@ Restart OpenCode, then just ask:
 | --- | --- |
 | `draft_invoice` | validates, assigns the next free number, writes `<year>/<number> - <client>.md`, returns the sheet. `write: false` previews without touching the data repo. |
 | `render_invoice` | renders the PDF beside the record and runs the drift and A4 checks. |
+| `export_isdoc` | writes the ISDOC 6.0.2 e-invoice beside the record, for an accountant. `inline: true` returns the XML. |
 | `list_invoices` | stored invoices with exact per-currency totals, for the monthly overview. |
 | `update_status` | moves an invoice through `draft` → `sent` → `paid`, or `overdue` / `void`. |
 | `record_payment` | marks an invoice paid, recording the date, the amount (defaults to the total) and the method. |
@@ -70,6 +71,8 @@ become different when the money arrives. Only the record, the dashboard and the
 npm run sheet  -- --items 12         # preview a long sheet, --page N to paginate
 npm run new    -- draft.yaml         # write a record from a yaml draft (--dry to check)
 npm run pdf    -- 2026/2026-0001\ -\ Acme\ s.r.o..md
+npm run isdoc  -- 2026-0001          # the Czech e-invoice, beside the record
+npm run isdoc  -- 2026-0001 --stdout # the XML, for piping
 npm run list                         # the overview, in the terminal
 npm run list   -- --year 2026 --status paid --json
 npm run status -- 2026-0001 sent
@@ -82,6 +85,39 @@ npm run typecheck
 Every command takes `--data DIR` (default `~/TUNG/FAKTURY`, or `$INVOICER_DATA`)
 and `--profile PATH`, so any of them can be aimed at a throwaway directory.
 `npm run pdf` defaults `--profile` to `~/TUNG/FAKTURY/profile.yaml`.
+
+## ISDOC
+
+```sh
+npm run isdoc -- 2026-0001            # writes 2026/2026-0001 - Acme s.r.o..isdoc
+npm run isdoc -- 2026-0001 --stdout   # the XML, for piping
+```
+
+ISDOC 6.0.2 is the Czech national e-invoicing format: the file an accountant or an
+accounting system reads. It is built from the same record as the PDF, so the
+printed copy and the data copy cannot disagree about a figure. Every generated
+document is validated against the official XSD in the test suite — the schema is
+vendored under `src/export/xsd/`, so that check needs no network.
+
+The issuer is not a VAT payer, so there is no tax anywhere: a single 0 % category
+carries the whole document, which is how ISDOC represents a non-payer's invoice.
+
+ISDOC wants a street, a building number, a city and a postal zone as separate
+fields, while `address` is free-form lines. Czech addresses are split
+automatically (`Lexova 306` + `149 00 Praha 4` → `Lexova` / `306` / `149 00` /
+`Praha 4`), and anything that cannot be split comes back empty rather than
+guessed at. A record that wants to be exact says so:
+
+```yaml
+client:
+  name: Acme s.r.o.
+  address: ["Vodičkova 30/710", "110 00 Praha 1"]   # what the sheet prints
+  address_parts:                                    # what ISDOC is given
+    street: Vodičkova
+    building_number: 30/710
+    postal_code: 110 00
+    city: Praha 1
+```
 
 ## Dashboard
 
@@ -112,19 +148,22 @@ a hole, because a chart with gaps lies about the shape of the year.
   src/layout/   the sheet engine: box, metrics, pagination (+ golden snapshots)
   src/render/   model · markdown · html/css · chrome→pdf · logo
   src/invoice/  the data repo: layout on disk, numbering, overview, monthly summary, lifecycle, reports
+  src/export/   ISDOC 6.0.2 e-invoice (and the official XSD the tests validate against)
   src/mcp/      the stdio server and its tools
   src/server/   the dashboard: fastify routes, templates, hand-rolled charts
-  src/cli/      sheet · new · pdf · list · status · ui · mcp
+  src/cli/      sheet · new · pdf · isdoc · list · status · ui · mcp
   opencode/     the skill and the /invoice command (installed by the script)
   docker/       Dockerfile, compose, git-sync + restic timers, deployment notes
 
 ~/TUNG/FAKTURY/                   # the data repo: carries IČO and IBAN
   profile.yaml
-  2026/2026-0001 - Acme s.r.o..md   .pdf
+  2026/2026-0001 - Acme s.r.o..md   .pdf   .isdoc
 ```
 
 The profile lives with the data, not with the app: it holds the bank details.
-`profile.example.yaml` is a sanitised template.
+`profile.example.yaml` is a sanitised template. `*.pdf` and `*.isdoc` are gitignored
+in the data repo: both are generated from the record, and the dashboard renders the
+PDF in memory when one is missing.
 
 ## Documents
 
@@ -173,9 +212,9 @@ clone, timers, backup, restore drill, troubleshooting — in `docker/README.md`.
 
 ## Not built yet
 
-The deployment artifacts are written but not yet run on the Proxmox host. The
-extras — dunning letters, recurring retainers, Pohoda/ISDOC export — are still
-ahead.
+The deployment artifacts are written but not yet run on the Proxmox host. Of the
+extras, ISDOC export is done; dunning letters, recurring retainers and a Pohoda
+export are still ahead.
 
 The dashboard stays read-only on purpose: statuses and payments are changed from
 chat or the CLI, never from a browser, so an exposed page can never rewrite the

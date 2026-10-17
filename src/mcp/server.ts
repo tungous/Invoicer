@@ -1,10 +1,12 @@
 /**
- * The MCP server: a chat turn becomes a real record, then a print-ready PDF.
+ * The MCP server: a chat turn becomes a real record, then a print-ready PDF, then
+ * the ISDOC an accountant reads.
  *
- * Five tools, deliberately small:
+ * Six tools, deliberately small:
  *
  *   draft_invoice    writes the structured record and returns the rendered sheet
  *   render_invoice   renders the PDF from that record and verifies both
+ *   export_isdoc     writes the Czech e-invoice form of the same record
  *   list_invoices    the raw material for the monthly overview
  *   update_status    moves an invoice through its lifecycle
  *   record_payment   marks one paid, with the details of the payment
@@ -15,11 +17,13 @@
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { draftText, listText, renderText, statusText } from '../invoice/report';
+import { draftText, isdocText, listText, renderText, statusText } from '../invoice/report';
 import { openStore, type OpenStoreOptions } from '../invoice/store';
 import {
   DraftInputSchema,
   DraftOutputSchema,
+  ExportIsdocInputSchema,
+  ExportIsdocOutputSchema,
   ListInputSchema,
   ListOutputSchema,
   RecordPaymentInputSchema,
@@ -28,13 +32,14 @@ import {
   StatusOutputSchema,
   UpdateStatusInputSchema,
   draftInvoice,
+  exportIsdoc,
   listInvoices,
   recordPaymentAsPaid,
   renderInvoice,
   updateStatus,
 } from './tools';
 
-export const SERVER_INFO = { name: 'invoicer', version: '0.2.0' } as const;
+export const SERVER_INFO = { name: 'invoicer', version: '0.3.0' } as const;
 
 function result(text: string, structured: Record<string, unknown>): CallToolResult {
   return {
@@ -90,6 +95,24 @@ export function createServer(opts: CreateServerOptions = {}): McpServer {
     async (args) => {
       const rendered = await renderInvoice(store, args);
       return result(renderText(rendered), { ...rendered });
+    },
+  );
+
+  server.registerTool(
+    'export_isdoc',
+    {
+      title: 'Export an invoice as ISDOC',
+      description:
+        'Write the Czech national e-invoice format (ISDOC 6.0.2) beside a stored record, for an ' +
+        'accountant or an accounting system. Built from the same record as the PDF, so the printed ' +
+        'and the data copy cannot disagree. Set `inline: true` to get the XML in the result.',
+      inputSchema: ExportIsdocInputSchema.shape,
+      outputSchema: ExportIsdocOutputSchema.shape,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async (args) => {
+      const exported = exportIsdoc(store, args);
+      return result(isdocText(exported), { ...exported });
     },
   );
 

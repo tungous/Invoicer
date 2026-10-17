@@ -76,6 +76,36 @@ export function renderText(report: RenderReport): string {
   ].join('\n');
 }
 
+export interface IsdocReport {
+  number: string;
+  isdocPath: string;
+  sourcePath: string;
+  documentType: number;
+  uuid: string;
+  bytes: number;
+  problems: string[];
+}
+
+const ISDOC_TYPE: Record<number, string> = {
+  1: 'faktura',
+  2: 'dobropis',
+  4: 'proforma',
+};
+
+export function isdocText(report: IsdocReport): string {
+  return [
+    `ISDOC ${report.number}`,
+    `  soubor ${report.isdocPath}`,
+    `  zdroj  ${report.sourcePath}`,
+    `  typ    ${report.documentType} (${ISDOC_TYPE[report.documentType] ?? 'jiný'})`,
+    `  uuid   ${report.uuid}`,
+    `  ${Math.round(report.bytes / 1024)} kB`,
+    report.problems.length === 0
+      ? '  kontrola  v pořádku'
+      : report.problems.map((p) => `  problém   ${p}`).join('\n'),
+  ].join('\n');
+}
+
 export function listText(report: Overview): string {
   if (report.count === 0) {
     return `Zatím žádné faktury.${report.issues.length ? `\n${report.issues.length} poškozený soubor.` : ''}`;

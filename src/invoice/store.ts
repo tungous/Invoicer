@@ -62,6 +62,11 @@ export function pdfPathFor(documentPathOnDisk: string): string {
   return documentPathOnDisk.replace(/\.md$/, '.pdf');
 }
 
+/** The ISDOC export lands beside its record, like the PDF. */
+export function isdocPathFor(documentPathOnDisk: string): string {
+  return documentPathOnDisk.replace(/\.md$/, '.isdoc');
+}
+
 /** Every `*.md` under a `YYYY/` folder, in sorted order. */
 export function documentPaths(root: string): string[] {
   if (!existsSync(root)) return [];

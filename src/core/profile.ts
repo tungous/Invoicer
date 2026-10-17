@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
-import { PartySchema } from './schema';
+import { PartySchema, type Invoice } from './schema';
 
 export const IssuerSchema = PartySchema.extend({
   legal_name: z.string().optional(),
@@ -70,6 +70,32 @@ export const ProfileSchema = z.object({
 
 export type Profile = z.infer<typeof ProfileSchema>;
 export type PrintSettings = z.infer<typeof PrintSchema>;
+
+export interface ResolvedPayment {
+  beneficiary: string;
+  account?: string;
+  iban: string;
+  bic?: string;
+  bank?: string;
+  variable_symbol?: string;
+}
+
+/**
+ * The payment details for one invoice: the invoice's own block when it has one,
+ * otherwise the profile's. Shared by the sheet and the ISDOC export so the two
+ * can never name a different account.
+ */
+export function paymentOf(invoice: Invoice, profile: Profile): ResolvedPayment {
+  const payment = invoice.payment;
+  if (payment) return payment;
+  return {
+    beneficiary: profile.bank.beneficiary,
+    ...(profile.bank.account !== undefined ? { account: profile.bank.account } : {}),
+    iban: profile.bank.iban,
+    ...(profile.bank.bic !== undefined ? { bic: profile.bank.bic } : {}),
+    ...(profile.bank.bank !== undefined ? { bank: profile.bank.bank } : {}),
+  };
+}
 
 /**
  * A profile that remembers where it was read from, so relative asset paths

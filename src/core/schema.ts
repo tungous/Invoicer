@@ -20,6 +20,21 @@ export const PartySchema = z.object({
   address: z.array(z.string()).default([]),
   country: z.string().optional(),
   email: z.string().optional(),
+  /**
+   * ISDOC wants a street, a building number, a city, a postal zone and a country
+   * as separate fields, which free-form address lines cannot guarantee. Give them
+   * here to be exact; otherwise they are split out of `address` on a best-effort
+   * basis. `address` stays what is printed on the sheet.
+   */
+  address_parts: z
+    .object({
+      street: z.string().optional(),
+      building_number: z.string().optional(),
+      city: z.string().optional(),
+      postal_code: z.string().optional(),
+      country: z.string().optional(),
+    })
+    .optional(),
 });
 
 export const ItemSchema = z.object({

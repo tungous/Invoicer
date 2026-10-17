@@ -18,12 +18,14 @@ import { variableSymbol } from '../core/numbering';
 import { ItemSchema, PartySchema, PaymentSchema, parseInvoice } from '../core/schema';
 import { checkDocument, parseInvoiceDocument, renderSheetPages } from '../render/markdown';
 import { checkPdf, invoicePdf } from '../render/pdf';
+import { isdocXml } from '../export/isdoc';
 import { recordPayment, setInvoiceStatus } from '../invoice/update';
 import {
   DocumentExistsError,
   documentPath,
   findDocument,
   invoiceTotals,
+  isdocPathFor,
   nextNumberFor,
   overview,
   pdfPathFor,
@@ -175,14 +177,18 @@ export const RenderOutputSchema = z.object({
 
 export type RenderResult = z.infer<typeof RenderOutputSchema>;
 
-function locate(store: Store, input: RenderInput): string {
+function locate(
+  store: Store,
+  input: { number?: string; path?: string },
+  tool = 'render_invoice',
+): string {
   if (input.path) return resolve(input.path);
   if (input.number) {
     const found = findDocument(store.root, input.number);
     if (!found) throw new Error(unknownNumberMessage(store.root, input.number));
     return found.path;
   }
-  throw new Error('render_invoice needs either number or path');
+  throw new Error(`${tool} needs either number or path`);
 }
 
 export async function renderInvoice(store: Store, input: RenderInput): Promise<RenderResult> {
@@ -325,6 +331,63 @@ export function recordPaymentAsPaid(
   });
 }
 
+/* -------------------------------------------------------------------- isdoc */
+
+export const ExportIsdocInputSchema = z.object({
+  number: z.string().optional(),
+  path: z.string().optional(),
+  /** write somewhere other than beside the record */
+  out: z.string().optional(),
+  /** put the XML itself in the result, for a client that cannot read files */
+  inline: z.boolean().optional(),
+});
+
+export type ExportIsdocInput = z.infer<typeof ExportIsdocInputSchema>;
+
+export const ExportIsdocOutputSchema = z.object({
+  number: z.string(),
+  sourcePath: z.string(),
+  isdocPath: z.string(),
+  /** ISDOC's numeric document type: 1 invoice, 2 credit note, 4 proforma */
+  documentType: z.number().int(),
+  uuid: z.string(),
+  bytes: z.number().int(),
+  drifted: z.boolean(),
+  problems: z.array(z.string()),
+  xml: z.string().optional(),
+});
+
+export type ExportIsdocResult = z.infer<typeof ExportIsdocOutputSchema>;
+
+export function exportIsdoc(store: Store, input: ExportIsdocInput): ExportIsdocResult {
+  const sourcePath = locate(store, input, 'export_isdoc');
+  const text = readFileSync(sourcePath, 'utf8');
+  const { invoice } = parseInvoiceDocument(text, {
+    vatRegistered: store.profile.issuer.vat_registered,
+  });
+
+  const drift = checkDocument(text, store.profile);
+  const { xml, uuid, documentType } = isdocXml(
+    invoice,
+    store.profile,
+    store.profile.defaults.decimals,
+  );
+  const isdocPath = input.out ? resolve(input.out) : isdocPathFor(sourcePath);
+  writeFileSync(isdocPath, xml, 'utf8');
+
+  return {
+    number: invoice.number,
+    sourcePath,
+    isdocPath,
+    documentType,
+    uuid,
+    bytes: Buffer.byteLength(xml, 'utf8'),
+    drifted: drift.length > 0,
+    problems: drift.map((d) => `record: ${d}`),
+    ...(input.inline ? { xml } : {}),
+  };
+}
+
 /* The store's hand-written types must describe exactly what the schemas
  * advertise: if either side drifts, one of these stops compiling. */
 type Matches<Shape, Declared extends Shape> = Declared;
@@ -332,3 +395,4 @@ type _Draft = Matches<z.infer<typeof DraftOutputSchema>, DraftResult>;
 type _Render = Matches<z.infer<typeof RenderOutputSchema>, RenderResult>;
 type _List = Matches<z.infer<typeof ListOutputSchema>, ListResult>;
 type _Status = Matches<z.infer<typeof StatusOutputSchema>, UpdateStatusResult>;
+type _Isdoc = Matches<z.infer<typeof ExportIsdocOutputSchema>, ExportIsdocResult>;

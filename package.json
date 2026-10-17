@@ -17,7 +17,8 @@
     "mcp": "tsx src/cli/mcp.ts",
     "ui": "tsx src/cli/ui.ts",
     "list": "tsx src/cli/list.ts",
-    "status": "tsx src/cli/status.ts"
+    "status": "tsx src/cli/status.ts",
+    "isdoc": "tsx src/cli/isdoc.ts"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",

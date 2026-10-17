@@ -5,7 +5,7 @@ import { labelsFor } from '../core/labels';
 import { formatMinor, localeFor } from '../core/money';
 import { variableSymbol } from '../core/numbering';
 import { computeTotals } from '../core/totals';
-import type { Profile } from '../core/profile';
+import { paymentOf, type Profile } from '../core/profile';
 import type { Invoice } from '../core/schema';
 import { wrapText } from '../layout/box';
 import type { Metrics } from '../layout/metrics';
@@ -55,14 +55,8 @@ export function toSheetModel(invoice: Invoice, profile: Profile, m: Metrics): Sh
     amount: money(line.amountMinor),
   }));
 
-  const payment = invoice.payment ?? {
-    beneficiary: profile.bank.beneficiary,
-    account: profile.bank.account,
-    iban: profile.bank.iban,
-    bic: profile.bank.bic,
-    bank: profile.bank.bank,
-    variable_symbol: invoice.variable_symbol ?? variableSymbol(invoice.number),
-  };
+  const resolved = paymentOf(invoice, profile);
+  const payment = { ...resolved, variable_symbol: resolved.variable_symbol ?? variableSymbol(invoice.number) };
   const payRows: [string, string][] = [[L.payLabel.beneficiary, payment.beneficiary]];
   // the domestic account first: it is what almost every payment will use
   if (payment.account) payRows.push([L.payLabel.account, payment.account]);
