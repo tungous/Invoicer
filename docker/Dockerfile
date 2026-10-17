@@ -19,13 +19,21 @@ ENV NODE_ENV=production \
 WORKDIR /app
 
 # Dependencies first, so editing the source rebuilds only the copy below.
+#
+# NODE_ENV=production is load-bearing here: it is what makes npm ci leave the dev
+# dependencies out, which is the point of a production image. Anything the service
+# needs at run time must therefore be a real dependency — including `tsx` below,
+# which is why it sits in `dependencies` and not `devDependencies`.
+#
 # --ignore-scripts: esbuild ships its binary as a platform package, so nothing
 # here needs a postinstall, and skipping them keeps the build deterministic.
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 
-# The engine. `tsx` (a devDependency, installed above) runs the TypeScript
-# directly: there is no build step to keep in sync with the source.
+# The engine. `tsx` runs the TypeScript directly — there is no build step to keep
+# in sync with the source — which makes it a runtime dependency of this image, not
+# a development tool. Installing it as the latter produces an image that builds
+# perfectly and dies on `Cannot find package 'tsx'` the moment it starts.
 COPY tsconfig.json ./
 COPY src ./src
 
