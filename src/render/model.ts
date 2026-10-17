@@ -84,5 +84,6 @@ export function toSheetModel(invoice: Invoice, profile: Profile, m: Metrics): Sh
     totals: [{ label: L.total, value: money(computed.totalDueMinor) }],
     payment: { header: L.payment, rows: payRows },
     footer,
+    pageLabel: (n, total) => L.page(n, total),
   };
 }
