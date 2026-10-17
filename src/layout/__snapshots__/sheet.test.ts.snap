@@ -1,0 +1,76 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`sheet content > matches the golden snapshot 1`] = `
+"+ - - - - - - - - - - - - - - - - - - - - [ Faktura ] - - - - - - - - - - - - - - - - - - - - +
+|                                                                                             |
+|  * TUNG STUDIO                                           Č. faktury              2026-0007  |
+|                                                          Vystaveno            12. 06. 2026  |
+|                                                          Splatnost   26. 06. 2026 · 14 dní  |
+|                                                          DUZP                 30. 06. 2026  |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -   |
+|                                                                                             |
+|  [ Dodavatel ]                                [ Odběratel ]                                 |
+|  TUNG STUDIO                                  Acme s.r.o.                                   |
+|  Ulice 123                                    Nádražní 45                                   |
+|  110 00 Praha 1                               602 00 Brno                                   |
+|  Česko                                        Česko                                         |
+|  IČO 12345678                                 IČO 87654321                                  |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -   |
+|  POPIS                                            MNOŽSTVÍ            CENA          ČÁSTKA  |
+|   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -   |
+|  Platforma - tým                                       112       380,00 Kč    42 560,00 Kč  |
+|  112 licencí, 1. 6. 2026 až 30. 6. 2026                                                     |
+|   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -   |
+|  Onboarding a migrace dat                                1     5 840,00 Kč     5 840,00 Kč  |
+|  Jednorázová implementace, dodáno                                                           |
+|  4. 6. 2026                                                                                 |
+|   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -   |
+|  Konzultace a úpravy šablony                             6     1 400,00 Kč     8 400,00 Kč  |
+|  Úpravy šablony faktury a exportu pro                                                       |
+|  účetnictví, červen 2026                                                                    |
+|   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -   |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                       Celkem  56 800,00 Kč  |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
+|  [ Platba ]                                                                                 |
+|  Příjemce           TUNG STUDIO                                                             |
+|  IBAN               CZ65 0800 0000 1920 0123 4567                                           |
+|  BIC                GIBACZPX                                                                |
+|  Banka              Česká spořitelna                                                        |
+|  VS                 20260007                                                                |
+|                                                                                             |
+|  Nejsem plátce DPH.                                                                         |
+|                                                                                             |
+|                                                                                             |
+|                                                                                             |
++ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - +"
+`;

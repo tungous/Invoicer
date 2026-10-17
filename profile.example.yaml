@@ -1,0 +1,55 @@
+# Business profile.
+#
+# Copy this to ~/TUNG/FAKTURY/profile.yaml and fill in your real details.
+# It lives in the DATA repo, not the app repo, because it carries your IBAN.
+#
+#   cp profile.example.yaml ~/TUNG/FAKTURY/profile.yaml
+#
+issuer:
+  # shown in the [ Dodavatel ] block
+  name: TUNG STUDIO
+  legal_name: TUNG STUDIO
+  address:
+    - Ulice 123
+    - 110 00 Praha 1
+  country: Česko
+  ico: "12345678"
+  # not a VAT payer, so there is no dic and no VAT anywhere on the sheet
+  vat_registered: false
+  # drawn top-left. Must be ASCII: ambiguous-width glyphs (◆, ★) can fall back
+  # to a non-monospace font and shear the frame. Use logo: for artwork.
+  wordmark: "* TUNG STUDIO"
+  # optional image, absolutely positioned over the header; PNG or SVG
+  logo: null
+  email: hello@example.com
+
+bank:
+  beneficiary: TUNG STUDIO
+  iban: CZ65 0800 0000 1920 0123 4567
+  bic: GIBACZPX
+  bank: Česká spořitelna
+
+# sequential per calendar year: 2026-0001, 2026-0002, ...
+# credit notes are 2026-0007C, proformas 2026-0007P
+numbering:
+  scheme: YYYY-NNNN
+  start: 1
+  reset: yearly
+  pad: 4
+
+defaults:
+  lang: cs          # cs | en
+  currency: CZK     # any ISO code; EUR is used for foreign clients
+  due_days: 14
+  decimals: 2
+
+# Grid. W and CW must be ODD so dashed runs terminate in a space at both ends;
+# the engine refuses an even width rather than shearing the corners.
+print:
+  cols: 95
+  rows: 72
+  pad: 2
+  # text_wrap: 40    # defaults to 45% of the content width
+  frame: dashed
+  font: JetBrains Mono
+  page: A4

@@ -1,0 +1,38 @@
+# An invoice as you would draft it. `npm run new -- examples/2026-0007-acme.yaml`
+# validates it, renders the sheet and writes the .md record.
+
+type: invoice
+number: 2026-0007
+lang: cs
+currency: CZK
+
+issued: 2026-06-12
+due: 2026-06-26
+duzp: 2026-06-30
+
+client:
+  id: acme
+  name: Acme s.r.o.
+  ico: "87654321"
+  address:
+    - Nádražní 45
+    - 602 00 Brno
+  country: Česko
+
+items:
+  - description: Platforma - tým
+    detail: 112 licencí, 1. 6. 2026 až 30. 6. 2026
+    qty: "112"
+    unit_price: "380"
+
+  - description: Onboarding a migrace dat
+    detail: Jednorázová implementace, dodáno 4. 6. 2026
+    qty: "1"
+    unit_price: "5840"
+
+  - description: Konzultace a úpravy šablony
+    detail: Úpravy šablony faktury a exportu pro účetnictví, červen 2026
+    qty: "6"
+    unit_price: "1400"
+
+status: draft
