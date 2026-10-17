@@ -35,7 +35,15 @@ sudo usermod -aG docker "$USER"      # then log out and back in
 ```
 
 The data repo needs a **private** remote. It carries the IČO and the IBAN, so it
-must never be public, even though the app repo can be.
+must never be public, even though the app repo can be. `~/TUNG/FAKTURY` is already
+a git repo on `main` (`.gitignore`d, with `profile.yaml` committed) and has no
+remote yet — create a private one and push:
+
+```sh
+cd ~/TUNG/FAKTURY
+git remote add origin <private-repo-url>
+git push -u origin main
+```
 
 ## 1. Clone the app and the data repo
 
