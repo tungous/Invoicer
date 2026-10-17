@@ -53,14 +53,27 @@ cd "$DIR"
 # Nothing happened: say nothing. A job that writes to the journal every five
 # minutes is a journal nobody reads, and the silence is what makes a real failure
 # stand out.
-if [ -z "$(git status --porcelain -uall)" ]; then
+#
+# The exit code is read before the output is. A git that cannot read the
+# repository at all — ownership it does not trust, a path that moved — prints
+# nothing to stdout, and taking that empty stdout as "nothing to do" turns a
+# publisher that has stopped working into a service that reports success five
+# times an hour, forever. That is not hypothetical: it is exactly what this script
+# did on its first run, against the ownership change it was written for. The
+# failure was only visible in the journal, because the unit said it had finished
+# successfully.
+if ! status=$(git_pub status --porcelain -uall); then
+  echo "git-publish: git could not read $DIR — nothing is being published" >&2
+  exit 1
+fi
+if [ -z "$status" ]; then
   exit 0
 fi
 
 # -uall because an untracked *directory* would otherwise be reported as one entry
 # named after the folder. Fixed-width status field, so the path starts at column 4
 # whatever the state of the file.
-files=$(git status --porcelain -uall | cut -c4-)
+files=$(printf '%s\n' "$status" | cut -c4-)
 
 # Records are named <year>/<number> - <client>.md, so the numbers fall out of the
 # paths and the subject reads like a list of invoices rather than a diff:
@@ -85,4 +98,4 @@ echo "git-publish: committed: $subject"
 # and this exits non-zero — which is the honest outcome, since it means two writers
 # exist and a human has to decide.
 git_pub push -q "$BARE" "$BRANCH"
-echo "git-publish: pushed $(git rev-parse --short HEAD) to $BARE"
+echo "git-publish: pushed $(git_pub rev-parse --short HEAD) to $BARE"

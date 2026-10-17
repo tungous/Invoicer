@@ -42,9 +42,17 @@ fi
 
 cd "$REPO" || exit 1
 
-if [ -n "$(git status --porcelain -uall)" ]; then
+# The exit code is read before the output is: a git that cannot read the repo at
+# all prints nothing to stdout, and taking that as "clean" would walk on to the
+# fetch and report the wrong problem.
+if ! status=$(git status --porcelain -uall); then
+  echo "pull-books: git could not read $REPO" >&2
+  exit 1
+fi
+
+if [ -n "$status" ]; then
   echo "pull-books: refusing to pull, $REPO has local changes:" >&2
-  git status --short >&2
+  printf '%s\n' "$status" >&2
   echo "pull-books: the NAS writes the books now; commit and publish anything real" >&2
   echo "pull-books: before this can fast-forward again." >&2
   exit 1
