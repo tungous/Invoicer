@@ -1,0 +1,148 @@
+/**
+ * The glyph grid becomes HTML, never a picture of a grid.
+ *
+ * Each sheet row is one `.line` rendered with `white-space: pre` in an embedded
+ * monospace font, so the frame is real text in the PDF text layer and can be
+ * selected, searched and indexed. Runs of same-style glyphs are merged into one
+ * <span>, which keeps the markup small without changing the metrics.
+ *
+ * Print output is pure black. Muting is a screen-only affordance: in print the
+ * hierarchy comes from weight, case and the rules, never from grey.
+ */
+
+import type { Glyph, Row } from '../layout/box';
+import { A4, type Metrics } from '../layout/metrics';
+import type { SheetPage } from '../layout/sheet';
+import type { PrintSettings } from '../core/profile';
+import { ADVANCE_EM, FONT_FAMILY, LINE_HEIGHT_EM, fontFaceCss } from './fonts';
+
+/** Slice of the printable area held back so sub-pixel rounding can never
+ *  push a line past the page margin. */
+const SAFETY_MM = 0.6;
+
+export interface GridMetrics {
+  fontMm: number;
+  lineMm: number;
+  cellMm: number;
+  printableWidthMm: number;
+  printableHeightMm: number;
+  usedWidthMm: number;
+  usedHeightMm: number;
+}
+
+/** Font size (mm) that makes W x H cells fit A4, and what that yields. */
+export function gridMetrics(m: Metrics, print: PrintSettings): GridMetrics {
+  const printableWidthMm = A4.width - 2 * print.margin_mm.x;
+  const printableHeightMm = A4.height - 2 * print.margin_mm.y;
+  const fontMm = Math.min(
+    (printableWidthMm - SAFETY_MM) / (m.W * ADVANCE_EM),
+    (printableHeightMm - SAFETY_MM) / (m.H * LINE_HEIGHT_EM),
+  );
+  const lineMm = fontMm * LINE_HEIGHT_EM;
+  const cellMm = fontMm * ADVANCE_EM;
+  return {
+    fontMm,
+    lineMm,
+    cellMm,
+    printableWidthMm,
+    printableHeightMm,
+    usedWidthMm: cellMm * m.W,
+    usedHeightMm: lineMm * m.H,
+  };
+}
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"]/g, (ch) => ESCAPES[ch]);
+}
+
+function classOf(glyph: Glyph): string {
+  if (glyph.bold || glyph.accent) return 'b';
+  if (glyph.muted) return 'm';
+  return '';
+}
+
+/** One row as HTML, merging same-style glyph runs. */
+export function rowHtml(row: readonly Glyph[]): string {
+  const parts: string[] = [];
+  let buffer = '';
+  let cls = '';
+  const flush = (): void => {
+    if (buffer === '') return;
+    parts.push(cls === '' ? escapeHtml(buffer) : `<span class="${cls}">${escapeHtml(buffer)}</span>`);
+    buffer = '';
+  };
+  for (const glyph of row) {
+    const next = classOf(glyph);
+    if (next !== cls) {
+      flush();
+      cls = next;
+    }
+    buffer += glyph.ch;
+  }
+  flush();
+  return parts.join('');
+}
+
+export interface SheetHtmlOptions {
+  print: PrintSettings;
+  lang?: string;
+  docTitle?: string;
+}
+
+export function sheetHtml(
+  pages: readonly SheetPage[],
+  m: Metrics,
+  opts: SheetHtmlOptions,
+): string {
+  const grid = gridMetrics(m, opts.print);
+  const css = [
+    fontFaceCss(),
+    '@page { size: A4 portrait; margin: ' +
+      `${opts.print.margin_mm.y}mm ${opts.print.margin_mm.x}mm; }`,
+    '*, *::before, *::after { box-sizing: border-box; }',
+    'html, body { margin: 0; padding: 0; background: #fff; }',
+    'body { color: #000; font-kerning: none; font-variant-ligatures: none;',
+    '  -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
+    '.sheet {',
+    `  font-family: '${FONT_FAMILY}', 'DejaVu Sans Mono', ui-monospace, monospace;`,
+    `  font-size: ${grid.fontMm}mm;`,
+    `  line-height: ${grid.lineMm}mm;`,
+    '  font-kerning: none;',
+    '  font-variant-ligatures: none;',
+    '}',
+    // `pre` lives on the line, never on the container: on the container it would
+    // make the newlines between the line elements significant and double every page.
+    `.line { height: ${grid.lineMm}mm; white-space: pre; }`,
+    '.b { font-weight: 700; }',
+    '.m { color: #000; }',
+    '.page { break-after: page; break-inside: avoid; }',
+    '.page:last-child { break-after: auto; }',
+    '@media screen {',
+    '  body { background: #f2f2f2; }',
+    '  .sheet { background: #fff; }',
+    '  .m { color: #6b6b6b; }',
+    '}',
+  ].join('\n');
+
+  const body = pages
+    .map((page) => {
+      const lines = page.rows.map((row) => `<div class="line">${rowHtml(row)}</div>`).join('\n');
+      return `<section class="page">\n${lines}\n</section>`;
+    })
+    .join('\n');
+
+  return [
+    '<!doctype html>',
+    `<html lang="${escapeHtml(opts.lang ?? 'cs')}">`,
+    '<head>',
+    '<meta charset="utf-8">',
+    `<title>${escapeHtml(opts.docTitle ?? 'Invoice')}</title>`,
+    `<style>\n${css}\n</style>`,
+    '</head>',
+    `<body>\n<div class="sheet">\n${body}\n</div>\n</body>`,
+    '</html>',
+    '',
+  ].join('\n');
+}
