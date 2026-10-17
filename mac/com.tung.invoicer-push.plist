@@ -13,10 +13,31 @@
 		<string>/Users/tungmac/TUNG/invoicer/mac/push-books.sh</string>
 	</array>
 
-	<!-- Every five minutes, and once at load, so a fresh install proves itself
-	     immediately instead of in five minutes' time. -->
-	<key>StartInterval</key>
-	<integer>300</integer>
+	<!-- Run when the books change, not on a clock.
+
+	     An invoice happens a handful of times a month, so a five-minute timer
+	     spent the whole day asking a question whose answer was nearly always
+	     "nothing to do". Watching the repo root costs nothing while idle and
+	     publishes within a second of a write.
+
+	     Watching the root rather than a year folder is what makes this hold up
+	     over time: it catches writes into 2026/ as well as files in the root, so
+	     a status change (a rewrite of an existing record) delivers just as
+	     reliably as a new invoice, and January's first invoice is visible without
+	     anyone editing this file. It does not react to git's own bookkeeping,
+	     so publishing does not re-trigger itself.
+
+	     Measured against launchd on this machine rather than assumed: a 20s
+	     control window fires nothing, creating or rewriting a record fires
+	     exactly once in the same second, and a commit fires nothing at all. -->
+	<key>WatchPaths</key>
+	<array>
+		<string>/Users/tungmac/TUNG/FAKTURY</string>
+	</array>
+
+	<!-- launchd fires a WatchPaths job once when it loads whether or not this is
+	     set; naming it turns that into a deliberate catch-up after a reboot
+	     instead of a surprise. -->
 	<key>RunAtLoad</key>
 	<true/>
 

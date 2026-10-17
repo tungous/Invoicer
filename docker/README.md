@@ -86,7 +86,7 @@ the container exiting with `ERR_MODULE_NOT_FOUND` on start.
 
 | Where | What | When |
 | --- | --- | --- |
-| Mac | `mac/push-books.sh` (launchd) | every 5 min |
+| Mac | `mac/push-books.sh` (launchd, `WatchPaths`) | when the books change |
 | NAS | `invoicer-sync.timer` | every 5 min |
 | NAS | `invoicer-backup.timer` | 03:30, jittered |
 
@@ -99,20 +99,34 @@ when the tree has actually changed. The result is roughly one commit per draftin
 session rather than one per tick, and a log that reads like a list of invoices:
 `faktury 2026-0007 2026-0008`.
 
+It runs on a **file watch, not a clock**. An invoice happens a handful of times a
+month, so a five-minute timer spent the whole day asking a question whose answer
+was nearly always "nothing to do". `WatchPaths` on the repo root costs nothing
+while idle and publishes within a second of a write.
+
+Watching the *root* rather than a year folder is what makes it last. It catches
+writes into `2026/` as well as files like `profile.yaml`, so a status change — a
+rewrite of an existing record, not a new file — delivers just as reliably as a new
+invoice, and January's first invoice needs nobody to edit the plist. It does not
+react to git's own bookkeeping, so publishing cannot re-trigger itself. All four
+of those were measured against launchd rather than assumed.
+
 ```sh
 mkdir -p ~/Library/LaunchAgents
 cp ~/TUNG/invoicer/mac/com.tung.invoicer-push.plist ~/Library/LaunchAgents/
+launchctl bootout gui/"$(id -u)"/com.tung.invoicer-push 2>/dev/null
 launchctl bootstrap gui/"$(id -u)" ~/Library/LaunchAgents/com.tung.invoicer-push.plist
 
-launchctl start com.tung.invoicer-push      # run it now instead of waiting
-launchctl list | grep invoicer-push         # last exit status and pid
-tail ~/Library/Logs/invoicer-push.log       # empty means nothing to send
+launchctl print gui/"$(id -u)"/com.tung.invoicer-push | grep -iE 'watch|last exit'
+launchctl kickstart -k gui/"$(id -u)"/com.tung.invoicer-push   # run it by hand
+tail ~/Library/Logs/invoicer-push.log                          # empty = nothing to send
 ```
 
-It prints nothing when there is nothing to push, and when the NAS is unreachable
-it commits locally, says so and exits non-zero — the commit is safe and the next
-tick retries the push. To remove it:
-`launchctl bootout gui/"$(id -u)"/com.tung.invoicer-push`.
+It prints nothing when there is nothing to push. A failed push is retried four
+times over about two minutes before giving up — precisely because there is no
+longer a tick behind it that would have finished the job later. The commit stays
+either way, and the next write to the books triggers another attempt. To remove
+the agent: `launchctl bootout gui/"$(id -u)"/com.tung.invoicer-push`.
 
 ### NAS: sync every five minutes
 
@@ -194,6 +208,8 @@ that shows the books.
 | --- | --- |
 | Page empty, `/health` says `"invoices":0` | the mount or `INVOICER_DATA` is not the clone |
 | Dashboard stale, no commits on the NAS | the Mac agent is not pushing: `tail ~/Library/Logs/invoicer-push.log` |
+| `push failed after 4 attempts` in the log | ssh to the NAS is broken — key rotated, remote moved. The commit is local and safe, and the next books change retries |
+| Nothing in the log after a draft | the watch fires on paths under the repo root; check `launchctl print gui/"$(id -u)"/com.tung.invoicer-push \| grep -i watch` |
 | `git-sync: refusing to sync` | something wrote to the clone on the NAS — inspect it, then commit or discard. It is mounted read-only, so this should be impossible |
 | Container exits with `ERR_MODULE_NOT_FOUND: tsx` | a runtime dependency was moved into `devDependencies`; see "The trap in the image" |
 | `permission denied` reading the books | the container runs as uid 1001; the clone must be world-readable (`chmod -R a+rX`) |

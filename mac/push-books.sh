@@ -1,27 +1,29 @@
 #!/bin/sh
 # Commit and push the books, so the dashboard on the NAS is never quietly stale.
 #
-# The Mac is where invoices are written; this carries them across the gap. It
-# runs every five minutes and prints nothing when there is nothing to send, so
-# its log stays empty until it has something to say.
+# Not on a timer: launchd runs this when the books change (WatchPaths in
+# com.tung.invoicer-push.plist). That costs nothing while nothing is happening,
+# and publishes within a second of a write — whether that write creates a record,
+# rewrites one (a status change, a recorded payment), or edits profile.yaml.
 #
 # Why this commits rather than only pushing: nothing in the app touches git. The
-# write path is a plain file write, deliberately — a store that stages and
-# commits its own output is a store you cannot call from a test. So the history
-# of the books is made here instead, and because this only commits when the tree
-# has actually changed, the log ends up with roughly one commit per drafting
-# session rather than one per five-minute tick.
+# write path is a plain file write, deliberately — a store that stages and commits
+# its own output is a store you cannot call from a test. So the history of the
+# books is made here instead, and because this only commits when the tree has
+# actually changed, the log ends up with roughly one commit per drafting session
+# rather than one per tick.
 #
 # Install (once):
 #
 #   mkdir -p ~/Library/LaunchAgents
 #   cp ~/TUNG/invoicer/mac/com.tung.invoicer-push.plist ~/Library/LaunchAgents/
+#   launchctl bootout gui/"$(id -u)"/com.tung.invoicer-push 2>/dev/null
 #   launchctl bootstrap gui/"$(id -u)" ~/Library/LaunchAgents/com.tung.invoicer-push.plist
 #
 # Check it:
 #
-#   launchctl start com.tung.invoicer-push     # run it now instead of waiting
-#   launchctl list | grep invoicer-push        # last exit status and pid
+#   launchctl print gui/"$(id -u)"/com.tung.invoicer-push | grep -iE 'watch|last exit'
+#   launchctl kickstart -k gui/"$(id -u)"/com.tung.invoicer-push   # run it now
 #   tail ~/Library/Logs/invoicer-push.log
 #
 # Uninstall:
@@ -32,6 +34,16 @@ set -u
 
 REPO="${INVOICER_BOOKS:-$HOME/TUNG/FAKTURY}"
 BRANCH="${INVOICER_BRANCH:-main}"
+
+# Seconds to wait before each push attempt. Configurable mainly so the failure
+# path below can be exercised without waiting two minutes for it.
+#
+# These exist because the trigger is now an event rather than a clock: there is no
+# next tick to quietly finish the job. On the first real run the NAS refused every
+# client's key for about 58 seconds, and a five-minute timer is what covered that
+# at the time. The delays straddle that kind of blip without making a permanent
+# failure (a rotated key, a wrong remote) sit here for long.
+RETRY_DELAYS="${INVOICER_PUSH_RETRY_DELAYS:-0 15 30 60}"
 
 if [ ! -d "$REPO/.git" ]; then
   echo "push-books: no git clone at $REPO" >&2
@@ -64,28 +76,34 @@ if [ -n "$(git status --porcelain -uall)" ]; then
   echo "push-books: committed: $subject"
 fi
 
-# Quiet when there is nothing to send: a launchd job that writes to a log every
-# five minutes is a log nobody reads. If the ref is missing entirely, treat that
-# as something to push rather than as nothing to do.
+# Nothing to send: stay quiet. A job that writes to a log every time it runs is a
+# log nobody reads. If the ref is missing entirely, treat that as something to
+# push rather than as nothing to do.
 ahead=$(git rev-list --count "origin/$BRANCH..HEAD" 2>/dev/null || echo 1)
 if [ "$ahead" = "0" ]; then
   exit 0
 fi
 
 # Fail fast, and never prompt. Under launchd there is no terminal, so a password
-# prompt is not a chance to type something — it is just a slow failure, and the
-# retry on the next tick is what actually recovers. `-c` on the command line has
-# the highest precedence, so a core.sshCommand in the repo cannot silently
-# override this.
-#
-# This is not hypothetical: on the first real run the NAS refused every client's
-# key for about a minute, the push fell through to a password prompt it could
-# never answer, and the commit waited for the next tick. That recovery was
-# correct, and it should stay the shape of the failure.
-if git -c core.sshCommand="ssh -o BatchMode=yes -o ConnectTimeout=10" push -q origin "$BRANCH"; then
-  echo "push-books: pushed $(git rev-parse --short HEAD) to origin/$BRANCH"
-else
-  echo "push-books: push failed. The commit is safe locally and the next tick retries." >&2
-  echo "push-books: if this repeats, check that ssh to the NAS works without a password prompt." >&2
-  exit 1
-fi
+# prompt is not a chance to type something — it is just a slow failure.
+# -c sets core.sshCommand on the command line, which outranks anything in the
+# repo's own config.
+attempt=0
+for delay in $RETRY_DELAYS; do
+  if [ "$delay" -gt 0 ]; then
+    echo "push-books: retrying in ${delay}s" >&2
+    sleep "$delay"
+  fi
+
+  attempt=$((attempt + 1))
+  if git -c core.sshCommand="ssh -o BatchMode=yes -o ConnectTimeout=10" push -q origin "$BRANCH"; then
+    echo "push-books: pushed $(git rev-parse --short HEAD) to origin/$BRANCH"
+    exit 0
+  fi
+  echo "push-books: push attempt $attempt failed" >&2
+done
+
+echo "push-books: push failed after $attempt attempts. The commit is safe locally." >&2
+echo "push-books: nothing retries it until the books change again, so if this repeats, fix it" >&2
+echo "push-books: check that ssh to the NAS works without a password prompt." >&2
+exit 1
