@@ -50,6 +50,36 @@ describe('titleRule', () => {
   it('refuses a title that cannot fit', () => {
     expect(() => titleRule('x'.repeat(200), 95)).toThrow(/does not fit/);
   });
+
+  it('centres the title and never lets a dash touch a bracket, for any title length', () => {
+    // covers [ Dobropis ] and every other document title, odd and even
+    for (let len = 5; len <= 40; len += 1) {
+      const title = 'x'.repeat(len);
+      const row = titleRule(title, 95);
+      const text = rowText(row);
+      const label = `len ${len}`;
+
+      expect(row, label).toHaveLength(95);
+      const open = text.indexOf('[');
+      const close = text.indexOf(']', open);
+      const sLen = len + 4; // '[ ' + title + ' ]'
+      const left = open - 1;
+      const right = 95 - 2 - left - sLen;
+
+      // at most one cell of asymmetry — the integer grid's floor
+      expect(Math.abs(left - right), label).toBeLessThanOrEqual(1);
+      // each run is space-terminated, so no dash ever touches a bracket...
+      expect(text[open - 1], label).toBe(' ');
+      expect(text[close + 1], label).toBe(' ');
+      // ...and no dash touches a corner either
+      expect(text[1], label).toBe(' ');
+      expect(text[93], label).toBe(' ');
+
+      // the bracketed title is within half a cell of the frame centre
+      const centre = (open + 1 + close + 1) / 2;
+      expect(Math.abs(centre - 48), label).toBeLessThanOrEqual(0.5);
+    }
+  });
 });
 
 describe('frameRule', () => {

@@ -66,6 +66,27 @@ const MEASURE = `
 })()
 `;
 
+interface Measured {
+  pxPerMm: number;
+  lineCount: number;
+  first: RowBox;
+  content: RowBox;
+  lineHeights: number[];
+  tops: number[];
+  sheetWidth: number;
+  sheetHeight: number;
+  sectionHeight: number;
+}
+
+interface RowBox {
+  left: number;
+  right: number;
+  top: number;
+  height: number;
+  advance: number;
+  overflow: number;
+}
+
 describe('the printed grid is pixel-exact', () => {
   it(
     'places every glyph on an exact cell and fits the printable area',
@@ -82,7 +103,7 @@ describe('the printed grid is pixel-exact', () => {
         const page = await browser.newPage();
         await page.setContent(html, { waitUntil: 'load' });
         await page.evaluate('document.fonts.ready');
-        const measured = await page.evaluate(MEASURE);
+        const measured = await page.evaluate<Measured>(MEASURE);
 
         const cellPx = grid.cellMm * measured.pxPerMm;
         const linePx = grid.lineMm * measured.pxPerMm;

@@ -56,6 +56,24 @@ export function frameRule(W: number): Row {
   return glyphs('+' + dashRun(W - 2) + '+', { muted: true });
 }
 
+/**
+ * Split the fill into two runs that are each space-terminated at both ends,
+ * so a spare space can never stack up against a `+` corner.
+ *
+ * - Even fill: split evenly and the title is exactly centred. If each half is
+ *   odd, each run carries one space beside its bracket; if each half is even,
+ *   two. Either way the space before `[` is exactly one when the halves are odd.
+ * - Odd fill: the halves cannot both be odd, so the left run takes the odd
+ *   length — one space before `[` — and the title sits half a cell off centre,
+ *   which is the minimum an integer grid allows.
+ */
+function splitFill(fill: number): { left: number; right: number } {
+  if (fill % 2 === 0) return { left: fill / 2, right: fill / 2 };
+  const down = Math.floor(fill / 2);
+  const left = down % 2 === 1 ? down : down + 1;
+  return { left, right: fill - left };
+}
+
 /** The top rule with the title embedded and centred: `+ - - [ Faktura ] - - +`. */
 export function titleRule(title: string, W: number): Row {
   const s = `[ ${title} ]`;
@@ -63,13 +81,12 @@ export function titleRule(title: string, W: number): Row {
   if (fill < 2) {
     throw new Error(`title ${JSON.stringify(s)} (${s.length}) does not fit a ${W}-cell frame`);
   }
-  let left = Math.floor(fill / 2);
-  if (left % 2 === 0) left -= 1; // keep both runs odd -> perfect symmetry
+  const { left, right } = splitFill(fill);
   return [
     ...glyphs('+', { muted: true }),
     ...glyphs(dashRun(left), { muted: true }),
     ...glyphs(s, { accent: true }),
-    ...glyphs(dashRun(fill - left, true), { muted: true }),
+    ...glyphs(dashRun(right, true), { muted: true }),
     ...glyphs('+', { muted: true }),
   ];
 }
