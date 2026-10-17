@@ -77,4 +77,11 @@ describe('the production image', () => {
       expect(runtime.has(loader), `${loader} is loaded by the image's CMD`).toBe(true);
     }
   });
+
+  it('copies the brand logo asset so the container can resolve app-level artwork', () => {
+    const dockerfile = readFileSync(join(ROOT, 'docker/Dockerfile'), 'utf8');
+    expect(dockerfile, 'docker/Dockerfile should copy tung-logo-256px-black.png').toContain(
+      'tung-logo-256px-black.png',
+    );
+  });
 });
