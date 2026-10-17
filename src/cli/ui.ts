@@ -1,8 +1,10 @@
 #!/usr/bin/env tsx
 /**
- * `npm run ui [-- --data DIR] [--profile PATH] [--port 3000] [--host 127.0.0.1]`
+ * `npm run ui [-- --data DIR] [--profile PATH] [--port 3000] [--host 127.0.0.1] [--writable]`
  *
- * Serves the read-only dashboard. It never writes to the data repo.
+ * Serves the dashboard. Read-only unless asked otherwise: `--writable` (or
+ * `INVOICER_WRITABLE=1`) adds the create routes, and the process announces which
+ * mode it is in at startup rather than leaving it to be discovered.
  */
 
 import { openStore } from '../invoice/store';
@@ -21,14 +23,18 @@ const root = flag(args, '--data') ?? process.env.INVOICER_DATA;
 const profilePath = flag(args, '--profile') ?? process.env.INVOICER_PROFILE;
 const port = Number(flag(args, '--port') ?? process.env.INVOICER_PORT ?? 3000);
 const host = flag(args, '--host') ?? process.env.INVOICER_HOST ?? '127.0.0.1';
+const writable =
+  args.includes('--writable') || ['1', 'true', 'yes'].includes((process.env.INVOICER_WRITABLE ?? '').toLowerCase());
 
 const store = openStore({
   ...(root ? { root } : {}),
   ...(profilePath ? { profilePath } : {}),
 });
 
-const app = buildApp({ store });
+const app = buildApp({ store, ...(writable ? { writable: true } : {}) });
 await app.listen({ port, host });
 process.stdout.write(
-  `invoicer: http://${host}:${port}\ninvoicer: data ${store.root}\ninvoicer: profile ${store.profilePath}\n`,
+  `invoicer: http://${host}:${port}\ninvoicer: data ${store.root}\ninvoicer: profile ${store.profilePath}\n` +
+    `invoicer: mode ${writable ? 'writable — the create form is served' : 'read-only'}\n`,
 );
+

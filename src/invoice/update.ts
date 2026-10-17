@@ -10,6 +10,7 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { isoToday } from '../core/dates';
 import { dec, decToFixed, fromMinor } from '../core/money';
 import { computeTotals } from '../core/totals';
 import { parseInvoice } from '../core/schema';
@@ -52,10 +53,6 @@ export interface StatusResult {
 }
 
 const EMPTY_PAYMENT: Payment = { date: null, amount: null, method: null };
-
-function isoToday(now?: string): string {
-  return now ?? new Date().toISOString().slice(0, 10);
-}
 
 export function setInvoiceStatus(store: Store, input: StatusInput): StatusResult {
   const found = findDocument(store.root, input.number);

@@ -38,6 +38,15 @@ export function daysBetween(fromIso: string, toIso: string): number {
   return Math.round(ms / 86_400_000);
 }
 
+/**
+ * Today, or the caller's idea of it. Everything that needs a date takes one as an
+ * argument so that tests read as themselves rather than "some day in 2026", so
+ * this is a convenience for the places that genuinely mean now.
+ */
+export function isoToday(now?: string): string {
+  return now ?? new Date().toISOString().slice(0, 10);
+}
+
 export function addDays(iso: string, days: number): string {
   const { y, m, d } = parseIsoDate(iso);
   const ms = Date.UTC(y, m - 1, d) + days * 86_400_000;

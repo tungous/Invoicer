@@ -3,7 +3,7 @@
  * router, the real handlers and the real templates.
  */
 
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify as toYaml } from 'yaml';
@@ -12,6 +12,7 @@ import { addDays } from '../core/dates';
 import { DEMO_PROFILE } from '../core/demo';
 import { parseInvoice } from '../core/schema';
 import { openStore, writeDocument, type Store } from '../invoice/store';
+import { parseInvoiceDocument } from '../render/markdown';
 import { buildApp } from './app';
 
 const TIMEOUT = 120_000;
@@ -259,5 +260,140 @@ describe('escaping', () => {
     expect(response.body).not.toContain('<b>Práce</b>');
     expect(response.body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     await hostileApp.close();
+  });
+
+  it('escapes what was typed into the create form, too', async () => {
+    const writable = buildApp({ store, now: NOW, writable: true });
+    const response = await writable.inject({
+      method: 'POST',
+      url: '/invoices',
+      payload: { issued: NOW, client_name: '<script>alert(1)</script>', item_1_price: 'nope' },
+    });
+    // refused, and the refusal shows the name back without running it
+    expect(response.statusCode).toBe(400);
+    expect(response.body).not.toContain('<script>alert(1)</script>');
+    expect(response.body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    await writable.close();
+  });
+});
+
+describe('creating an invoice (a writable dashboard)', () => {
+  let root: string;
+  let formStore: Store;
+  let formApp: ReturnType<typeof buildApp>;
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'invoicer-write-'));
+    writeFileSync(join(root, 'profile.yaml'), toYaml({ ...DEMO_PROFILE }), 'utf8');
+    formStore = openStore({ root });
+    formApp = buildApp({ store: formStore, now: NOW, writable: true });
+  });
+
+  afterAll(async () => {
+    await formApp.close();
+  });
+
+  const posted = (payload: Record<string, string>) =>
+    formApp.inject({
+      method: 'POST',
+      url: '/invoices',
+      // exactly what a browser sends when a <form> is submitted
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams(payload).toString(),
+    });
+
+  const fields = {
+    issued: NOW,
+    client_name: 'Acme s.r.o.',
+    client_ico: '87654321',
+    client_address: 'Nádražní 45\n602 00 Brno',
+    item_1_description: 'Konzultace',
+    item_1_qty: '6',
+    item_1_price: '1 400,50',
+  };
+
+  it('offers the form, the next number, and a way to get there from anywhere', async () => {
+    const response = await formApp.inject({ method: 'GET', url: '/invoices/new' });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('Nová faktura');
+    expect(response.body).toContain('2026-0001');
+
+    const list = await formApp.inject({ method: 'GET', url: '/invoices' });
+    expect(list.body).toContain('href="/invoices/new"');
+  });
+
+  it('writes the record into the books and sends you to it', async () => {
+    const response = await posted(fields);
+    expect(response.statusCode).toBe(303);
+    expect(response.headers.location).toBe('/invoices/2026-0001');
+
+    const path = join(root, '2026', '2026-0001 - Acme s.r.o..md');
+    expect(existsSync(path)).toBe(true);
+
+    const written = parseInvoiceDocument(readFileSync(path, 'utf8'), { vatRegistered: false });
+    expect(written.invoice.number).toBe('2026-0001');
+    expect(written.invoice.client.address).toEqual(['Nádražní 45', '602 00 Brno']);
+    // "1 400,50" typed into the form, 1400.50 in the record
+    expect(written.invoice.items[0]?.unit_price).toBe('1400.50');
+    expect(written.invoice.due).toBe(addDays(NOW, DEMO_PROFILE.defaults.due_days));
+
+    const page = await formApp.inject({ method: 'GET', url: '/invoices/2026-0001' });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('Acme s.r.o.');
+    expect(page.body).toContain('[ Faktura ]');
+  });
+
+  it('offers the PDF the download button asks for', async () => {
+    const page = await formApp.inject({ method: 'GET', url: '/invoices/2026-0001' });
+    expect(page.body).toContain('/invoices/2026-0001/pdf');
+
+    const pdf = await formApp.inject({ method: 'GET', url: '/invoices/2026-0001/pdf' });
+    expect(pdf.statusCode).toBe(200);
+    expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+  }, TIMEOUT);
+
+  it('hands the work back with a reason when the form is refused', async () => {
+    const before = readdirSync(join(root, '2026')).length;
+    const response = await posted({ ...fields, client_name: '' });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain('Chybí název odběratele.');
+    // nothing is thrown away: what was typed is still in the form
+    expect(response.body).toContain('value="Konzultace"');
+    expect(response.body).toContain('value="1 400,50"');
+    // and nothing was written
+    expect(readdirSync(join(root, '2026'))).toHaveLength(before);
+  });
+
+  it('takes the next free number for the next invoice', async () => {
+    const response = await posted({ ...fields, client_name: 'Beta a.s.' });
+    expect(response.headers.location).toBe('/invoices/2026-0002');
+  });
+
+  it('catches, in words, what its own rules let through and the record does not', async () => {
+    // the form offers only real statuses, so this is the shape a hand-made
+    // request takes — and the second line of defence still has to speak Czech
+    const response = await posted({ ...fields, status: 'bogus' });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain('Doklad se neuložil.');
+    expect(response.body).toContain('stav');
+  });
+});
+
+describe('the read-only dashboard', () => {
+  it('has no create link, no form and no write route', async () => {
+    const list = await get('/invoices');
+    expect(list.body).not.toContain('href="/invoices/new"');
+
+    const form = await get('/invoices/new');
+    expect(form.statusCode).toBe(404);
+    expect(form.body).toContain('pouze pro čtení');
+
+    const post = await app.inject({
+      method: 'POST',
+      url: '/invoices',
+      payload: { issued: NOW, client_name: 'Nikdo', item_1_price: '1' },
+    });
+    expect(post.statusCode).toBe(404);
   });
 });

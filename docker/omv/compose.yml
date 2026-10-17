@@ -1,4 +1,4 @@
-# The read-only invoice dashboard, as OMV runs it.
+# The invoice dashboard, as OMV runs it — and on this host, the only writer.
 #
 # Paste this into the OMV UI: Services -> Compose -> Files -> (+) and name the
 # file `invoicer`. The plugin stores the text in its own config database and
@@ -9,11 +9,13 @@
 # folder, so a relative build context or volume would resolve against that
 # folder and quietly point at nothing.
 #
-# The data repo is mounted read-only and the process runs as the image's
-# unprivileged user. This service serves pages and renders PDFs in memory; it has
-# no way to write to the books even if it were compromised. Drafting, rendering
-# to disk and status changes happen from chat or the CLI, where they were asked
-# for.
+# This is the machine that writes. It has the form, its clone is mounted
+# read-write, and `INVOICER_WRITABLE` is what serves the routes that do the
+# writing; a laptop runs the same image without either. What makes that safe is
+# not the flag but the fact that there is exactly one such host: invoice numbers
+# are derived from the documents on disk, so two writers would mint the same
+# number twice. The Mac's copy is a replica that pulls, from the commits
+# invoicer-publish makes on this host.
 
 name: invoicer
 
@@ -36,14 +38,24 @@ services:
       INVOICER_PROFILE: /data/profile.yaml
       INVOICER_HOST: 0.0.0.0
       INVOICER_PORT: "3000"
+      # Serves the create form. Without it the process is byte-for-byte the
+      # read-only dashboard a laptop runs — the write routes are not hidden, they
+      # do not exist. This is the only line that makes this host a writer.
+      INVOICER_WRITABLE: "1"
       # "How late is this invoice" is judged against the clock in the container.
       # Leave it on UTC and an invoice issued today can read as due yesterday.
       TZ: Europe/Prague
     ports:
       - "0.0.0.0:3000:3000"
     volumes:
-      # read-only: the dashboard must never be able to rewrite the books
-      - /srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/faktury:/data:ro
+      # Read-write, because this is the writer. The clone is chowned to the
+      # account the image runs as (1001:1001), so "may write" is a property of one
+      # folder rather than of running the container as root — and the container
+      # owns no more of the host than the books themselves.
+      #
+      # Nothing else on this host hands the books to a container. The publish job
+      # and the backup run on the host, where they can be seen failing.
+      - /srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/faktury:/data:rw
     healthcheck:
       test:
         [

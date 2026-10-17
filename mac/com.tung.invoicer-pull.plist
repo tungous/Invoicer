@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.tung.invoicer-pull</string>
+
+	<!-- Absolute paths only: launchd expands neither ~ nor $HOME in a plist.
+	     This is the one place the machine's user name has to be written out. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>/Users/tungmac/TUNG/invoicer/mac/pull-books.sh</string>
+	</array>
+
+	<!-- An hour, not a watch.
+
+	     This used to be WatchPaths on the repo — publish the instant the books
+	     change. That direction is gone: the NAS writes the books now, and this
+	     machine is a replica. A replica pulls, and the thing being replicated
+	     onto cannot be told when to look, so a clock is the only mechanism left.
+
+	     An hour is chosen to be almost free rather than prompt. The books change
+	     a few times a month, this is a fetch and usually a no-op fast-forward, and
+	     what it buys is a current second copy of the books off the NAS. Nothing
+	     user-facing waits on it. -->
+	<key>StartInterval</key>
+	<integer>3600</integer>
+
+	<!-- A machine that was off, or asleep past the interval, should catch up on
+	     waking rather than wait for the next hour to come round. -->
+	<key>RunAtLoad</key>
+	<true/>
+
+	<!-- launchd starts a job with a near-empty PATH. git and ssh are in /usr/bin
+	     here, but a Homebrew git or gpg would not be, and a fetch failing because
+	     of a missing binary is a confusing thing to debug at 3am. -->
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+
+	<key>StandardOutPath</key>
+	<string>/Users/tungmac/Library/Logs/invoicer-pull.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/tungmac/Library/Logs/invoicer-pull.log</string>
+</dict>
+</plist>

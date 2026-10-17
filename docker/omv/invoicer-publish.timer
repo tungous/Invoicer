@@ -1,0 +1,25 @@
+[Unit]
+Description=Commit and push what the dashboard wrote (the books' history)
+
+[Timer]
+# A clock, and reluctantly so. The natural trigger would be a path unit on the
+# clone, but systemd's PathChanged= watches only a directory's own entries: a write
+# into 2026/ fires nothing at all. Measured on this host before choosing this:
+#
+#   mkdir 2026/            -> fired
+#   new file in 2026/      -> nothing
+#   rewrite that file      -> nothing
+#   new file at the root   -> fired
+#   delete inside 2026/    -> nothing
+#
+# So an event-driven publish would mean generating one watch per year folder and
+# remembering to keep doing it — machinery whose failure mode is silence. Five
+# minutes of latency costs nothing instead: the invoice is written, served and
+# downloadable from the clone the moment it is saved, and this timer only decides
+# when it becomes a commit the Mac and the backup can see.
+OnBootSec=5min
+OnUnitActiveSec=5min
+Unit=invoicer-publish.service
+
+[Install]
+WantedBy=timers.target

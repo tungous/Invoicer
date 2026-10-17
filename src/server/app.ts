@@ -1,16 +1,24 @@
 /**
- * The dashboard: a read-only window on the data repo.
+ * The dashboard: a window on the data repo that is read-only unless it was asked
+ * not to be.
  *
- * Strictly read-only by design. Drafting and rendering are the MCP tools' job;
- * this process only ever reads, so it can be pointed at the live data folder on
- * the home server without any risk of it writing something the user did not ask
- * for. The one exception is deliberate: viewing a PDF renders it in memory if it
- * is not on disk yet, and writes nothing.
+ * Read-only is the default, and the HTTP surface has no way around it: the routes
+ * that write exist only when the process was started writable
+ * (`AppOptions.writable`). That is what lets the NAS run a form while a laptop
+ * runs the same code as a viewer — the difference is a flag at startup, not a
+ * different build.
+ *
+ * The write routes call `draftInvoice`, the same function the chat tool calls, so
+ * the next number is chosen, an existing document is refused rather than
+ * overwritten and the sheet is rendered in exactly one place. Viewing a PDF or an
+ * ISDOC still writes nothing, writable or not.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { parse as parseQuery } from 'node:querystring';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import { isoToday, parseIsoDate } from '../core/dates';
 import { dec, decToMinor } from '../core/money';
 import { computeTotals } from '../core/totals';
 import { isdocXml } from '../export/isdoc';
@@ -18,19 +26,23 @@ import { dashboard as buildDashboard } from '../invoice/summary';
 import {
   findDocument,
   isdocPathFor,
+  nextNumberFor,
   pdfPathFor,
   recordSummaries,
   type Store,
 } from '../invoice/store';
+import { draftInvoice } from '../mcp/tools';
 import { fontFaceCss } from '../render/fonts';
 import { checkDocument, extractSheet, parseInvoiceDocument } from '../render/markdown';
 import { invoicePdf } from '../render/pdf';
+import { buildDraft, explainWriteFailure, formDefaults, readFormBody } from './form';
 import {
   STYLE,
   dashboardPage,
   detailPage,
   formatterFor,
   listPage,
+  newInvoicePage,
   notFoundPage,
 } from './views';
 
@@ -38,18 +50,76 @@ export interface AppOptions {
   store: Store;
   /** reference date for the series and the ageing; default today */
   now?: string;
+  /**
+   * Serve the create routes. Off by default: a process reading the live folder on
+   * a laptop should not be one request away from writing to it, and the read-only
+   * surface is what makes pointing the dashboard at the books unremarkable.
+   */
+  writable?: boolean;
 }
 
 export function buildApp(opts: AppOptions): FastifyInstance {
   const { store } = opts;
+  const writable = opts.writable === true;
   const mark = store.profile.issuer.wordmark?.trim() || 'invoicer';
   const app = Fastify({ logger: false });
+
+  /**
+   * A form posts urlencoded, the way browsers have always done it, and Fastify
+   * ships no parser for that. One line of stdlib beats a plugin here, and it is
+   * the transport the create form actually uses — worth having a test for, since
+   * `inject` with an object payload quietly goes in as JSON instead.
+   */
+  app.addContentTypeParser(
+    'application/x-www-form-urlencoded',
+    { parseAs: 'string' },
+    (_req, body, done) => done(null, parseQuery(String(body))),
+  );
+
+  /**
+   * Writes are serialised through this chain. There is one process serving every
+   * request, so a promise chain is a complete lock: two submissions cannot both
+   * read the same "next free number" and then both write it.
+   */
+  let writing: Promise<unknown> = Promise.resolve();
+  const serial = <T>(work: () => T): Promise<T> => {
+    const next = writing.then(work, work);
+    writing = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  };
+
+  /**
+   * The number the next write will take, for the form to show. A date the form
+   * cannot make sense of falls back to today's year rather than 500ing: the form
+   * is about to reject that date anyway, in words.
+   */
+  const nextNumber = (issued: string) => {
+    let year: number;
+    try {
+      year = parseIsoDate(issued).y;
+    } catch {
+      year = parseIsoDate(isoToday()).y;
+    }
+    return nextNumberFor(store.root, year, store.profile.numbering.pad);
+  };
+
+  /** The form as it should open: profile defaults for everything not asked. */
+  const blankForm = () => formDefaults(store.profile, opts.now ?? isoToday());
+
+  /** A dashboard without the write routes, answering as if they did not exist. */
+  const readonly = (reply: FastifyReply) =>
+    reply
+      .code(404)
+      .type('text/plain; charset=utf-8')
+      .send('tento dashboard je pouze pro čtení — spusťte ho s --writable, aby šlo zapisovat\n');
 
   const html = (reply: FastifyReply, body: string) =>
     reply.type('text/html; charset=utf-8').send(body);
 
-  app.get('/assets/app.css', async (_req, reply) => {
-    reply.header('cache-control', 'public, max-age=60').type('text/css; charset=utf-8').send(STYLE);
+  app.get('/assets/app.css', async (_req, reply) => {    reply.header('cache-control', 'public, max-age=60').type('text/css; charset=utf-8').send(STYLE);
   });
 
   app.get('/assets/fonts.css', async (_req, reply) => {
@@ -70,7 +140,15 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.get('/', async (_req, reply) => {
     const data = buildDashboard(store.root, opts.now ? { now: opts.now } : {});
-    return html(reply, dashboardPage({ dashboard: data, mark, root: store.root }));
+    return html(
+      reply,
+      dashboardPage({
+        dashboard: data,
+        mark,
+        root: store.root,
+        ...(writable ? { writable: true } : {}),
+      }),
+    );
   });
 
   app.get('/invoices', async (req, reply) => {
@@ -94,8 +172,60 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         years: [...new Set(records.map((r) => r.year))].sort(),
         ...(year !== undefined ? { year } : {}),
         ...(status ? { status } : {}),
+        ...(writable ? { writable: true } : {}),
       }),
     );
+  });
+
+  /* ------------------------------------------------------------------ writing */
+
+  app.get('/invoices/new', async (_req, reply) => {
+    if (!writable) return readonly(reply);
+    const values = blankForm();
+    return html(
+      reply,
+      newInvoicePage({
+        mark,
+        root: store.root,
+        nextNumber: nextNumber(values.issued ?? ''),
+        dueDays: store.profile.defaults.due_days,
+        values,
+        writable: true,
+      }),
+    );
+  });
+
+  app.post('/invoices', async (req, reply) => {
+    if (!writable) return readonly(reply);
+
+    const values = readFormBody((req.body ?? {}) as Record<string, unknown>);
+    const again = (errors: readonly string[]) =>
+      reply.code(400).type('text/html; charset=utf-8').send(
+        newInvoicePage({
+          mark,
+          root: store.root,
+          nextNumber: nextNumber(values.issued ?? ''),
+          dueDays: store.profile.defaults.due_days,
+          values,
+          errors,
+          writable: true,
+        }),
+      );
+
+    const built = buildDraft(values);
+    if (!built.ok) return again(built.errors);
+
+    try {
+      const written = await serial(() => draftInvoice(store, built.input));
+      return reply
+        .code(303)
+        .header('location', `/invoices/${encodeURIComponent(written.number)}`)
+        .send();
+    } catch (err) {
+      // Reached the store and failed there: a number taken while the form was
+      // open, or something the schema minds that the form does not.
+      return again([explainWriteFailure(err)]);
+    }
   });
 
   app.get('/invoices/:number', async (req, reply) => {
@@ -106,7 +236,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       return reply
         .code(404)
         .type('text/html; charset=utf-8')
-        .send(notFoundPage(number, known, mark));
+        .send(notFoundPage(number, known, mark, writable));
     }
 
     const text = readFileSync(found.path, 'utf8');
@@ -156,6 +286,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         mark,
         path: found.path,
         fileName: basename(found.path),
+        ...(writable ? { writable: true } : {}),
       }),
     );
   });
@@ -225,7 +356,10 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (req.url.startsWith('/invoices/')) {
       const number = decodeURIComponent(req.url.split('/')[2] ?? '');
       const known = recordSummaries(store.root).records.map((r) => r.number);
-      return reply.code(404).type('text/html; charset=utf-8').send(notFoundPage(number, known, mark));
+      return reply
+        .code(404)
+        .type('text/html; charset=utf-8')
+        .send(notFoundPage(number, known, mark, writable));
     }
     return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
   });

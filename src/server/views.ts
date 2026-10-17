@@ -13,6 +13,7 @@ import { dec, decToMinor, formatMinor, localeFor } from '../core/money';
 import { currencyTotals, type CurrencyTotal, type Dashboard, type Outstanding } from '../invoice/summary';
 import type { RecordSummary } from '../invoice/store';
 import { barChartAscii, barChartSvg, escapeXml as h, type Bar } from './chart';
+import { ITEM_ROWS } from './form';
 
 /** A money formatter bound to one currency, in the Czech locale. */
 export function formatterFor(currency: string): (minor: bigint) => string {
@@ -161,21 +162,48 @@ pre.ascii b { color: var(--fg); font-weight: 400; }
 footer { margin-top: 34px; padding-top: 12px; border-top: 1px dashed var(--line);
          color: var(--faint); font-size: 12px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .empty { color: var(--dim); padding: 22px 0; }
+
+/* the write form: same voice as the rest, one panel per part of the document */
+form label { display: block; color: var(--dim); font-size: 12px; text-transform: uppercase;
+             letter-spacing: 0.08em; margin-bottom: 4px; }
+form input, form select, form textarea {
+  width: 100%; background: #060a08; color: var(--fg); font: inherit;
+  border: 1px solid var(--line); padding: 6px 8px; border-radius: 0;
+}
+form input:focus, form select:focus, form textarea:focus { outline: 0; border-color: var(--accent); }
+form textarea { min-height: 68px; resize: vertical; }
+form .field + .field { margin-top: 0; }
+form .grid { gap: 12px 16px; }
+form .hint { color: var(--faint); font-size: 12px; margin: 12px 0 0; }
+form table.items input { padding: 5px 7px; }
+form table.items td { padding: 4px 8px 4px 0; border-bottom: 0; }
+form .required { color: var(--bad); }
+.errors { border: 1px solid var(--bad); color: var(--bad); padding: 10px 14px; margin: 0 0 16px; }
+.errors ul { margin: 6px 0 0; padding-left: 18px; }
+button.primary { border: 1px solid var(--accent); background: transparent; color: var(--accent);
+                 font: inherit; padding: 7px 16px; cursor: pointer; }
+button.primary:hover { background: var(--accent); color: var(--bg); }
 `;
 
 export interface LayoutOptions {
   title: string;
-  /** 'overview' | 'invoices' | 'detail' */
+  /** 'overview' | 'invoices' | 'detail' | 'new' */
   active: string;
   mark: string;
   body: string;
   footer: string;
+  /**
+   * Offer the create link. Only a dashboard that was started writable has a form
+   * behind it; a read-only one must not advertise a door that answers 404.
+   */
+  writable?: boolean;
 }
 
 export function layout(opts: LayoutOptions): string {
   const nav = [
     { href: '/', label: 'Přehled', key: 'overview' },
     { href: '/invoices', label: 'Faktury', key: 'invoices' },
+    ...(opts.writable === true ? [{ href: '/invoices/new', label: 'Nová', key: 'new' }] : []),
   ]
     .map(
       (item) =>
@@ -253,6 +281,7 @@ export interface DashboardView {
   dashboard: Dashboard;
   mark: string;
   root: string;
+  writable?: boolean;
 }
 
 export function dashboardPage(view: DashboardView): string {
@@ -356,6 +385,7 @@ ${issueList(dashboard.issues)}`;
     mark,
     body,
     footer: `<span>${h(root)}</span><span>${h(dashboard.generatedAt.replace('T', ' ').slice(0, 19))}</span>`,
+    ...(view.writable === true ? { writable: true } : {}),
   });
 }
 
@@ -378,6 +408,7 @@ export interface ListView {
   year?: number;
   status?: string;
   years: readonly number[];
+  writable?: boolean;
 }
 
 export function listPage(view: ListView): string {
@@ -420,6 +451,7 @@ ${issueList(view.issues)}`;
     mark: view.mark,
     body,
     footer: `<span>${h(view.root)}</span><span>${view.records.length} faktur</span>`,
+    ...(view.writable === true ? { writable: true } : {}),
   });
 }
 
@@ -449,6 +481,7 @@ export interface DetailView {
   path: string;
   /** just the file name, for display; the full path goes in the title */
   fileName: string;
+  writable?: boolean;
 }
 
 export function detailPage(view: DetailView): string {
@@ -525,10 +558,16 @@ ${
     mark: view.mark,
     body,
     footer: `<span>${h(view.path)}</span><span>${h(view.client)}</span>`,
+    ...(view.writable === true ? { writable: true } : {}),
   });
 }
 
-export function notFoundPage(number: string, known: readonly string[], mark: string): string {
+export function notFoundPage(
+  number: string,
+  known: readonly string[],
+  mark: string,
+  writable = false,
+): string {
   const list = known.length
     ? `<p class="dim">Známá čísla: ${known.map((n) => `<a href="/invoices/${h(n)}">${h(n)}</a>`).join(', ')}</p>`
     : '<p class="dim">Zatím nejsou žádné faktury.</p>';
@@ -538,5 +577,148 @@ export function notFoundPage(number: string, known: readonly string[], mark: str
     mark,
     body: `<h1>Faktura ${h(number)} nenalezena</h1>${list}`,
     footer: '<span>invoicer</span>',
+    ...(writable ? { writable: true } : {}),
+  });
+}
+
+export interface NewInvoiceView {
+  mark: string;
+  /** where the record will be written: shown, so where it lands is never a guess */
+  root: string;
+  /** the number the next write will take; shown, never sent, never editable */
+  nextNumber: string;
+  /** how many days the profile allows before payment is due */
+  dueDays: number;
+  /** every field as it should be shown: profile defaults, then what was typed */
+  values: Record<string, string>;
+  /** what was wrong with the last submission, in Czech, from the form's own rules */
+  errors?: readonly string[];
+  writable?: boolean;
+}
+
+const CURRENCY_CHOICES: readonly (readonly [string, string])[] = [
+  ['CZK', 'CZK — koruna'],
+  ['EUR', 'EUR — euro'],
+];
+
+const LANG_CHOICES: readonly (readonly [string, string])[] = [
+  ['cs', 'česky'],
+  ['en', 'anglicky'],
+];
+
+/** What can sensibly be true the moment an invoice is first written. */
+const CREATABLE_STATUSES = ['draft', 'sent', 'paid'];
+
+/**
+ * The create form: one panel per part of the document, in the order you would
+ * say it out loud — which document, who for, what is on it. Everything the
+ * record needs but nobody wants to type is left blank and filled from the
+ * profile, and each such field says what it will become.
+ *
+ * Dates are native date inputs, so the browser hands over YYYY-MM-DD and there
+ * is no format to guess at, on a desktop or a phone.
+ */
+export function newInvoicePage(view: NewInvoiceView): string {
+  const v = (name: string) => h(view.values[name] ?? '');
+  const chosen = (name: string, option: string) =>
+    (view.values[name] ?? '') === option ? ' selected' : '';
+  const choices = (name: string, pairs: readonly (readonly [string, string])[]) =>
+    pairs
+      .map(([value, label]) => `<option value="${h(value)}"${chosen(name, value)}>${h(label)}</option>`)
+      .join('');
+
+  const itemRows = Array.from({ length: ITEM_ROWS }, (_, index) => index + 1)
+    .map(
+      (row) => `<tr>
+      <td><input name="item_${row}_description" value="${v(`item_${row}_description`)}" aria-label="Popis, řádek ${row}"></td>
+      <td><input name="item_${row}_detail" value="${v(`item_${row}_detail`)}" aria-label="Detail, řádek ${row}"></td>
+      <td class="num"><input name="item_${row}_qty" value="${v(`item_${row}_qty`)}" inputmode="decimal" aria-label="Množství, řádek ${row}"></td>
+      <td><input name="item_${row}_unit" value="${v(`item_${row}_unit`)}" aria-label="Jednotka, řádek ${row}"></td>
+      <td class="num"><input name="item_${row}_price" value="${v(`item_${row}_price`)}" inputmode="decimal" aria-label="Cena za jednotku, řádek ${row}"></td>
+    </tr>`,
+    )
+    .join('');
+
+  const problems = view.errors?.length
+    ? `<div class="errors">Doklad se neuložil.<ul>${view.errors
+        .map((issue) => `<li>${h(issue)}</li>`)
+        .join('')}</ul></div>`
+    : '';
+
+  const body = `
+<h1>Nová faktura</h1>
+<p class="sub">Číslo přidělí systém při uložení — <span class="amount">${h(view.nextNumber)}</span>. Uložením vznikne záznam; číslo se pak už nedá vrátit.</p>
+
+${problems}
+
+<form method="post" action="/invoices">
+  <section class="panel">
+    <h2>Doklad</h2>
+    <div class="grid cols-4">
+      <div class="field"><label for="issued">Vystaveno <span class="required">*</span></label>
+        <input type="date" id="issued" name="issued" value="${v('issued')}"></div>
+      <div class="field"><label for="due">Splatnost</label>
+        <input type="date" id="due" name="due" value="${v('due')}"></div>
+      <div class="field"><label for="duzp">DUZP</label>
+        <input type="date" id="duzp" name="duzp" value="${v('duzp')}"></div>
+      <div class="field"><label for="currency">Měna</label>
+        <select id="currency" name="currency">${choices('currency', CURRENCY_CHOICES)}</select></div>
+      <div class="field"><label for="lang">Jazyk</label>
+        <select id="lang" name="lang">${choices('lang', LANG_CHOICES)}</select></div>
+      <div class="field"><label for="status">Stav</label>
+        <select id="status" name="status">${choices(
+          'status',
+          CREATABLE_STATUSES.map((status) => [status, STATUS_CS[status] ?? status] as const),
+        )}</select></div>
+    </div>
+    <p class="hint">Splatnost a DUZP klidně nechte prázdné: doplní se z profilu — splatnost ${view.dueDays} dní po vystavení, DUZP stejné jako vystavení.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Odběratel</h2>
+    <div class="grid cols-2">
+      <div class="field"><label for="client_name">Název <span class="required">*</span></label>
+        <input id="client_name" name="client_name" value="${v('client_name')}"></div>
+      <div class="field"><label for="client_ico">IČO</label>
+        <input id="client_ico" name="client_ico" value="${v('client_ico')}"></div>
+      <div class="field"><label for="client_dic">DIČ</label>
+        <input id="client_dic" name="client_dic" value="${v('client_dic')}"></div>
+      <div class="field"><label for="client_country">Země</label>
+        <input id="client_country" name="client_country" value="${v('client_country')}"></div>
+      <div class="field"><label for="client_email">E-mail</label>
+        <input id="client_email" name="client_email" value="${v('client_email')}"></div>
+      <div class="field"><label for="client_address">Adresa</label>
+        <textarea id="client_address" name="client_address" placeholder="Ulice 45&#10;602 00 Brno">${v('client_address')}</textarea></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Položky</h2>
+    <table class="items">
+      <thead><tr><th>Popis</th><th>Detail / období</th><th class="num">Množství</th><th>Jednotka</th><th class="num">Cena za jednotku</th></tr></thead>
+      <tbody>${itemRows}</tbody>
+    </table>
+    <p class="hint">Řádek, který necháte prázdný, se přeskočí. Cena je za jednotku — množství je 1, když ho nevyplníte. Desetinná čárka i tečka jsou v pořádku (1 500,50).</p>
+  </section>
+
+  <section class="panel">
+    <h2>Poznámka</h2>
+    <textarea id="notes" name="notes" placeholder="řádek do patičky dokladu">${v('notes')}</textarea>
+    <p class="hint">Každý řádek se vytiskne v patičce dokladu.</p>
+  </section>
+
+  <div class="actions">
+    <button class="primary" type="submit">Uložit doklad</button>
+    <a class="button" href="/invoices">Zrušit</a>
+  </div>
+</form>`;
+
+  return layout({
+    title: `${view.mark} · Nová faktura`,
+    active: 'new',
+    mark: view.mark,
+    body,
+    footer: `<span>uloží se do ${h(view.root)}</span><span>číslo bude ${h(view.nextNumber)}</span>`,
+    ...(view.writable === true ? { writable: true } : {}),
   });
 }

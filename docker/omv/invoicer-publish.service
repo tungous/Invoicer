@@ -1,0 +1,38 @@
+# Publish the invoices the dashboard wrote, so the books get a history.
+#
+# The dashboard on this host is the only writer, and it writes records as plain
+# files. This unit is what commits them and pushes them to the bare repo the Mac
+# pulls from. Both halves live in this one script, so there is one piece of publish
+# logic and one place it can fail.
+#
+# Install:
+#
+#   sudo cp invoicer-publish.service invoicer-publish.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now invoicer-publish.timer
+#
+# Check it:  systemctl list-timers invoicer-publish.timer
+#            journalctl -u invoicer-publish.service -n 20   # silent when idle
+#            sudo systemctl start invoicer-publish.service  # publish right now
+#
+# The paths below are this NAS's mounts: OMV names them after the filesystem UUID,
+# and `lsblk` prints the mapping. OMV's own Scheduled Tasks would work too, but a
+# unit keeps the environment and the failure log in one place, and OMV does not
+# manage /etc/systemd/system, so nothing here fights the web UI.
+
+[Unit]
+Description=Publish dashboard-written invoices to the FAKTURY bare repo
+Documentation=file:///srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/README.md
+# No network ordering: the push is a local path, not ssh. Waiting for the network
+# would only delay a job that never needed it.
+
+[Service]
+Type=oneshot
+Environment=INVOICER_DATA_DIR=/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/faktury
+Environment=INVOICER_BARE=/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/git/faktury.git
+Environment=INVOICER_BRANCH=main
+ExecStart=/srv/dev-disk-by-uuid-30034aee-4925-418c-adbf-b7da4a4603ce/invoicer/docker/sync/git-publish.sh
+
+# Committing files a container wrote, as root. Nothing here should ever be able to
+# gain a privilege, and the clone carries no hooks of its own.
+NoNewPrivileges=yes
