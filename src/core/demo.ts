@@ -12,6 +12,7 @@ export const DEMO_PROFILE = {
   },
   bank: {
     beneficiary: 'TUNG STUDIO',
+    account: '1234567890/0300',
     iban: 'CZ65 0800 0000 1920 0123 4567',
     bic: 'GIBACZPX',
     bank: 'Česká spořitelna',

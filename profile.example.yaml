@@ -1,30 +1,37 @@
-# Business profile.
+# Business profile — TEMPLATE.
 #
-# Copy this to ~/TUNG/FAKTURY/profile.yaml and fill in your real details.
-# It lives in the DATA repo, not the app repo, because it carries your IBAN.
+# Your real profile does NOT live here. It lives in the DATA repo, because it
+# carries your bank details and the app repo may be shared or deployed:
+#
+#   ~/TUNG/FAKTURY/profile.yaml
 #
 #   cp profile.example.yaml ~/TUNG/FAKTURY/profile.yaml
 #
 issuer:
   # shown in the [ Dodavatel ] block
-  name: TUNG STUDIO
-  legal_name: TUNG STUDIO
+  name: Jan Novák
+  legal_name: Jan Novák
   address:
     - Ulice 123
     - 110 00 Praha 1
-  country: Česko
+  country: Česká republika
   ico: "12345678"
   # not a VAT payer, so there is no dic and no VAT anywhere on the sheet
   vat_registered: false
-  # drawn top-left. Must be ASCII: ambiguous-width glyphs (◆, ★) can fall back
-  # to a non-monospace font and shear the frame. Use logo: for artwork.
-  wordmark: "* TUNG STUDIO"
-  # optional image, absolutely positioned over the header; PNG or SVG
+  # text fallback. Must be ASCII: ambiguous-width glyphs (◆, ★) can fall back to
+  # a non-monospace font and shear the frame. Used only when logo is null.
+  wordmark: "* JAN NOVAK"
+  # optional brand mark, transparent PNG or SVG. Resolved against this file's
+  # directory first, then the app directory.
   logo: null
-  email: hello@example.com
+  email: jan@example.com
 
 bank:
-  beneficiary: TUNG STUDIO
+  beneficiary: Jan Novák
+  # Czech domestic account: account number / bank code. Shown on the sheet and
+  # used for almost every payment.
+  account: "1234567890/0300"
+  # IBAN stays available for foreign clients and for verification.
   iban: CZ65 0800 0000 1920 0123 4567
   bic: GIBACZPX
   bank: Česká spořitelna
@@ -38,8 +45,8 @@ numbering:
   pad: 4
 
 defaults:
-  lang: cs          # cs | en
-  currency: CZK     # any ISO code; EUR is used for foreign clients
+  lang: cs # cs | en
+  currency: CZK # any ISO code; EUR is used for foreign clients
   due_days: 14
   decimals: 2
 
@@ -53,3 +60,6 @@ print:
   frame: dashed
   font: JetBrains Mono
   page: A4
+  # height of the logo in the header, in mm. The sheet keeps its grid; the mark
+  # is positioned over the header band and never reflows a line.
+  logo_height_mm: 12

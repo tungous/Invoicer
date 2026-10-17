@@ -60,9 +60,9 @@ exports[`sheet content > matches the golden snapshot 1`] = `
 |                                                                                             |
 |                                                                                             |
 |                                                                                             |
-|                                                                                             |
 |  [ Platba ]                                                                                 |
 |  Příjemce           TUNG STUDIO                                                             |
+|  Číslo účtu         1234567890/0300                                                         |
 |  IBAN               CZ65 0800 0000 1920 0123 4567                                           |
 |  BIC                GIBACZPX                                                                |
 |  Banka              Česká spořitelna                                                        |

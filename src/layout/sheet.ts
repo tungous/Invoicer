@@ -38,9 +38,17 @@ export interface SheetItem {
   amount: string;
 }
 
+export interface SheetLogo {
+  /** inlined data URI, so the HTML renderer needs no filesystem access */
+  dataUri: string;
+  heightMm: number;
+}
+
 export interface SheetModel {
   title: string;
   wordmark: string;
+  /** when set, the logo is drawn over the header and the wordmark is blank */
+  logo?: SheetLogo;
   meta: { label: string; value: string }[];
   left: SheetParty;
   right: SheetParty;

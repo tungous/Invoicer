@@ -12,7 +12,7 @@
 
 import type { Glyph, Row } from '../layout/box';
 import { A4, type Metrics } from '../layout/metrics';
-import type { SheetPage } from '../layout/sheet';
+import type { SheetLogo, SheetPage } from '../layout/sheet';
 import type { PrintSettings } from '../core/profile';
 import { ADVANCE_EM, FONT_FAMILY, LINE_HEIGHT_EM, fontFaceCss } from './fonts';
 
@@ -89,6 +89,8 @@ export interface SheetHtmlOptions {
   print: PrintSettings;
   lang?: string;
   docTitle?: string;
+  /** drawn over the header band of the first page only, without touching the grid */
+  logo?: SheetLogo;
 }
 
 export function sheetHtml(
@@ -97,6 +99,15 @@ export function sheetHtml(
   opts: SheetHtmlOptions,
 ): string {
   const grid = gridMetrics(m, opts.print);
+  const logoCss = opts.logo
+    ? [
+        // The mark sits over the header band, beside the title rule's left arm.
+        // It is out of flow, so no sheet line can ever be reflowed by artwork.
+        `.logo { position: absolute; left: 0; top: ${(grid.lineMm * 1.6).toFixed(3)}mm;` +
+          ` height: ${opts.logo.heightMm}mm; width: auto; max-width: 45mm;` +
+          ' object-fit: contain; object-position: left center; }',
+      ]
+    : [];
   const css = [
     fontFaceCss(),
     '@page { size: A4 portrait; margin: ' +
@@ -117,8 +128,9 @@ export function sheetHtml(
     `.line { height: ${grid.lineMm}mm; white-space: pre; }`,
     '.b { font-weight: 700; }',
     '.m { color: #000; }',
-    '.page { break-after: page; break-inside: avoid; }',
+    '.page { position: relative; break-after: page; break-inside: avoid; }',
     '.page:last-child { break-after: auto; }',
+    ...logoCss,
     '@media screen {',
     '  body { background: #f2f2f2; }',
     '  .sheet { background: #fff; }',
@@ -127,9 +139,15 @@ export function sheetHtml(
   ].join('\n');
 
   const body = pages
-    .map((page) => {
+    .map((page, index) => {
       const lines = page.rows.map((row) => `<div class="line">${rowHtml(row)}</div>`).join('\n');
-      return `<section class="page">\n${lines}\n</section>`;
+      // the mark goes on the first page only; continuation pages repeat the
+      // title rule and the column header, and artwork there would collide
+      const logo =
+        index === 0 && opts.logo
+          ? `<img class="logo" src="${opts.logo.dataUri}" alt="">`
+          : '';
+      return `<section class="page">\n${lines}\n${logo}\n</section>`;
     })
     .join('\n');
 

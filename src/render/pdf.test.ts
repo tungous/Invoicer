@@ -55,6 +55,24 @@ describe('invoicePdf', () => {
     },
     TIMEOUT,
   );
+
+  it(
+    'embeds the brand mark as a real image without disturbing the grid',
+    async () => {
+      const logoProfile = parseProfile({
+        ...DEMO_PROFILE,
+        issuer: { ...DEMO_PROFILE.issuer, logo: 'tung-logo-256px-black.png' },
+      });
+      const invoice = parseInvoice(DEMO_INVOICE, { vatRegistered: false });
+      const result = await invoicePdf(invoice, logoProfile);
+
+      expect(checkPdf(result, 1)).toEqual([]);
+      const raw = Buffer.from(result.bytes).toString('latin1');
+      expect(raw).toMatch(/\/Subtype\s*\/Image/);
+      expect(raw).not.toContain('TUNG STUDIO'); // the wordmark is replaced, not doubled
+    },
+    TIMEOUT,
+  );
 });
 
 describe('checkPdf', () => {

@@ -10,6 +10,7 @@ import type { Invoice } from '../core/schema';
 import { wrapText } from '../layout/box';
 import type { Metrics } from '../layout/metrics';
 import type { SheetItem, SheetModel } from '../layout/sheet';
+import { logoFor } from './logo';
 
 /** Quantities are shown with a Czech decimal comma, never with grouping. */
 export function formatQty(qty: string, lang: string): string {
@@ -56,15 +57,16 @@ export function toSheetModel(invoice: Invoice, profile: Profile, m: Metrics): Sh
 
   const payment = invoice.payment ?? {
     beneficiary: profile.bank.beneficiary,
+    account: profile.bank.account,
     iban: profile.bank.iban,
     bic: profile.bank.bic,
     bank: profile.bank.bank,
     variable_symbol: invoice.variable_symbol ?? variableSymbol(invoice.number),
   };
-  const payRows: [string, string][] = [
-    [L.payLabel.beneficiary, payment.beneficiary],
-    [L.payLabel.iban, payment.iban],
-  ];
+  const payRows: [string, string][] = [[L.payLabel.beneficiary, payment.beneficiary]];
+  // the domestic account first: it is what almost every payment will use
+  if (payment.account) payRows.push([L.payLabel.account, payment.account]);
+  payRows.push([L.payLabel.iban, payment.iban]);
   if (payment.bic) payRows.push([L.payLabel.bic, payment.bic]);
   if (payment.bank) payRows.push([L.payLabel.bank, payment.bank]);
   payRows.push([L.payLabel.vs, payment.variable_symbol ?? variableSymbol(invoice.number)]);
@@ -73,9 +75,14 @@ export function toSheetModel(invoice: Invoice, profile: Profile, m: Metrics): Sh
   if (!profile.issuer.vat_registered) footer.push(L.notVatPayer);
   footer.push(...invoice.notes);
 
+  const logo = logoFor(profile);
+
   return {
     title: L.title[invoice.type],
-    wordmark: profile.issuer.wordmark,
+    // with a logo the mark replaces the wordmark, so the text and the print
+    // agree: the sheet never shows both
+    wordmark: logo ? '' : profile.issuer.wordmark,
+    ...(logo ? { logo } : {}),
     meta,
     left: { header: L.from, lines: leftLines },
     right: { header: L.to, lines: rightLines },

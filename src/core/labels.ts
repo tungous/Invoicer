@@ -11,7 +11,14 @@ export interface Labels {
   columns: { desc: string; qty: string; price: string; amount: string };
   total: string;
   payment: string;
-  payLabel: { beneficiary: string; iban: string; bic: string; bank: string; vs: string };
+  payLabel: {
+    beneficiary: string;
+    account: string;
+    iban: string;
+    bic: string;
+    bank: string;
+    vs: string;
+  };
   notVatPayer: string;
   page: (n: number, total: number) => string;
 }
@@ -27,7 +34,14 @@ export const cs: Labels = {
   columns: { desc: 'POPIS', qty: 'MNOŽSTVÍ', price: 'CENA', amount: 'ČÁSTKA' },
   total: 'Celkem',
   payment: '[ Platba ]',
-  payLabel: { beneficiary: 'Příjemce', iban: 'IBAN', bic: 'BIC', bank: 'Banka', vs: 'VS' },
+  payLabel: {
+    beneficiary: 'Příjemce',
+    account: 'Číslo účtu',
+    iban: 'IBAN',
+    bic: 'BIC',
+    bank: 'Banka',
+    vs: 'VS',
+  },
   notVatPayer: 'Nejsem plátce DPH.',
   page: (n, total) => `Strana ${n}/${total}`,
 };
@@ -43,7 +57,14 @@ export const en: Labels = {
   columns: { desc: 'DESCRIPTION', qty: 'QTY', price: 'UNIT PRICE', amount: 'AMOUNT' },
   total: 'Total due',
   payment: '[ Payment ]',
-  payLabel: { beneficiary: 'Beneficiary', iban: 'IBAN', bic: 'BIC', bank: 'Bank', vs: 'Ref.' },
+  payLabel: {
+    beneficiary: 'Beneficiary',
+    account: 'Account no.',
+    iban: 'IBAN',
+    bic: 'BIC',
+    bank: 'Bank',
+    vs: 'Ref.',
+  },
   notVatPayer: 'Not registered for VAT.',
   page: (n, total) => `Page ${n}/${total}`,
 };

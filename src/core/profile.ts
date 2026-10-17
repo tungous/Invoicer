@@ -1,6 +1,7 @@
 /** The business profile: `profile.yaml` in the data repo. */
 
 import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { PartySchema } from './schema';
@@ -19,6 +20,11 @@ export const IssuerSchema = PartySchema.extend({
 
 export const BankSchema = z.object({
   beneficiary: z.string().min(1),
+  /**
+   * Czech domestic account, `account number / bank code`. This is what nearly
+   * every payment will use, so it is shown on the sheet ahead of the IBAN.
+   */
+  account: z.string().optional(),
   iban: z.string().min(1),
   bic: z.string().optional(),
   bank: z.string().optional(),
@@ -50,6 +56,8 @@ export const PrintSchema = z.object({
   /** CSS length; A4 is the only supported page for now */
   page: z.literal('A4').default('A4'),
   margin_mm: z.object({ x: z.number().default(14), y: z.number().default(12) }).default({}),
+  /** printed height of the logo in the header, in mm */
+  logo_height_mm: z.number().positive().max(60).default(12),
 });
 
 export const ProfileSchema = z.object({
@@ -63,10 +71,21 @@ export const ProfileSchema = z.object({
 export type Profile = z.infer<typeof ProfileSchema>;
 export type PrintSettings = z.infer<typeof PrintSchema>;
 
+/**
+ * A profile that remembers where it was read from, so relative asset paths
+ * (the logo) can be resolved against the data repo. Non-enumerable, so it never
+ * leaks into YAML, JSON or a snapshot.
+ */
+export interface LoadedProfile extends Profile {
+  sourceDir?: string;
+}
+
 export function parseProfile(input: unknown): Profile {
   return ProfileSchema.parse(input);
 }
 
-export function loadProfile(path: string): Profile {
-  return parseProfile(parseYaml(readFileSync(path, 'utf8')));
+export function loadProfile(path: string): LoadedProfile {
+  const profile = parseProfile(parseYaml(readFileSync(path, 'utf8')));
+  Object.defineProperty(profile, 'sourceDir', { value: dirname(resolve(path)), enumerable: false });
+  return profile;
 }

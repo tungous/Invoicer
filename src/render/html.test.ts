@@ -100,3 +100,44 @@ describe('sheetHtml', () => {
     expect(renderSheet(toSheetModel(parseInvoice(DEMO_INVOICE, { vatRegistered: false }), profile, m), m)).toHaveLength(72);
   });
 });
+
+describe('sheetHtml with a brand mark', () => {
+  const logoProfile = parseProfile({
+    ...DEMO_PROFILE,
+    issuer: { ...DEMO_PROFILE.issuer, logo: 'tung-logo-256px-black.png' },
+  });
+
+  function htmlFor(invoice: ReturnType<typeof parseInvoice>): { html: string; lines: number } {
+    const model = toSheetModel(invoice, logoProfile, m);
+    const renderedPages = renderPages(model, m);
+    const html = sheetHtml(renderedPages, m, {
+      print: logoProfile.print,
+      lang: invoice.lang,
+      ...(model.logo ? { logo: model.logo } : {}),
+    });
+    return { html, lines: 72 * renderedPages.length };
+  }
+
+  it('inlines the mark and never reflows a single line', () => {
+    const { html, lines } = htmlFor(parseInvoice(DEMO_INVOICE, { vatRegistered: false }));
+    expect(html.split('class="logo"').length - 1).toBe(1);
+    expect(html).toContain('class="logo" src="data:image/png;base64,');
+    expect(html).toContain('position: absolute');
+    // the grid is untouched: same number of rows, and the wordmark is gone
+    expect(html.split('class="line"').length - 1).toBe(lines);
+    expect(html).not.toContain('* TUNG STUDIO');
+  });
+
+  it('draws the mark on the first page only', () => {
+    const baseItems = [...DEMO_INVOICE.items] as Record<string, unknown>[];
+    const items = Array.from({ length: 30 }, (_, i) => ({
+      ...baseItems[i % baseItems.length],
+      description: `Položka #${i + 1}`,
+    }));
+    const invoice = parseInvoice({ ...DEMO_INVOICE, items }, { vatRegistered: false });
+    const { html } = htmlFor(invoice);
+    expect(html.split('class="logo"').length - 1).toBe(1);
+    const firstSection = html.slice(html.indexOf('<section'), html.indexOf('</section>'));
+    expect(firstSection).toContain('class="logo"');
+  });
+});

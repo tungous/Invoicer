@@ -34,6 +34,8 @@ export const ItemSchema = z.object({
 
 export const PaymentSchema = z.object({
   beneficiary: z.string().min(1),
+  /** Czech domestic account: account number / bank code, e.g. 1949896012/3030 */
+  account: z.string().optional(),
   iban: z.string().min(1),
   bic: z.string().optional(),
   bank: z.string().optional(),

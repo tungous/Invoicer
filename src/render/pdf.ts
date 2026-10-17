@@ -118,11 +118,13 @@ export async function invoicePdf(
     pad: profile.print.pad,
     textWrap: profile.print.text_wrap,
   });
-  const pages = renderPages(toSheetModel(invoice, profile, m), m);
+  const model = toSheetModel(invoice, profile, m);
+  const pages = renderPages(model, m);
   const html = sheetHtml(pages, m, {
     print: profile.print,
     lang: invoice.lang,
     docTitle: invoice.number,
+    ...(model.logo ? { logo: model.logo } : {}),
   });
   const result = await htmlToPdf(html, opts);
   return {
