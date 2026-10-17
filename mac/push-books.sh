@@ -72,9 +72,20 @@ if [ "$ahead" = "0" ]; then
   exit 0
 fi
 
-if git push -q origin "$BRANCH"; then
+# Fail fast, and never prompt. Under launchd there is no terminal, so a password
+# prompt is not a chance to type something — it is just a slow failure, and the
+# retry on the next tick is what actually recovers. `-c` on the command line has
+# the highest precedence, so a core.sshCommand in the repo cannot silently
+# override this.
+#
+# This is not hypothetical: on the first real run the NAS refused every client's
+# key for about a minute, the push fell through to a password prompt it could
+# never answer, and the commit waited for the next tick. That recovery was
+# correct, and it should stay the shape of the failure.
+if git -c core.sshCommand="ssh -o BatchMode=yes -o ConnectTimeout=10" push -q origin "$BRANCH"; then
   echo "push-books: pushed $(git rev-parse --short HEAD) to origin/$BRANCH"
 else
-  echo "push-books: push failed, is the NAS reachable? The commit is safe locally; retrying on the next tick." >&2
+  echo "push-books: push failed. The commit is safe locally and the next tick retries." >&2
+  echo "push-books: if this repeats, check that ssh to the NAS works without a password prompt." >&2
   exit 1
 fi
