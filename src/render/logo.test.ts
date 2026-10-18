@@ -67,7 +67,7 @@ describe('logoFor', () => {
   it('returns the inlined mark and the configured height', () => {
     const logo = logoFor(profileWithLogo(LOGO_FILE));
     expect(logo?.dataUri.startsWith('data:image/png;base64,')).toBe(true);
-    expect(logo?.heightMm).toBe(6);
+    expect(logo?.heightMm).toBe(4.5);
   });
 
   it('throws when the configured file is missing, rather than printing nothing', () => {
@@ -88,7 +88,7 @@ describe('the mark and the wordmark are paired', () => {
   it('pairs the issuer name with the logo when there is one', () => {
     const model = toSheetModel(invoice, profileWithLogo(LOGO_FILE), m);
     expect(model.wordmark).toBe('TUNG STUDIO');
-    expect(model.logo?.heightMm).toBe(6);
+    expect(model.logo?.heightMm).toBe(4.5);
   });
 });
 

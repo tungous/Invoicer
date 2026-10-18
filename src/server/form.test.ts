@@ -149,14 +149,22 @@ describe('buildDraft', () => {
     const built = buildDraft({ ...base, issued: '18.10.2026' });
     expect(built.ok).toBe(false);
     if (built.ok) return;
-    expect(built.errors).toContain('Datum vystavení musí být ve tvaru RRRR-MM-DD.');
+    expect(built.errors).toContain('Datum vystavení musí být ve tvaru DD/MM/RRRR (nebo RRRR-MM-DD).');
+  });
+
+  it('accepts DD/MM/YYYY formatted dates', () => {
+    const built = buildDraft({ ...base, issued: '18/10/2026', due: '01/11/2026' });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.input.issued).toBe('2026-10-18');
+    expect(built.input.due).toBe('2026-11-01');
   });
 
   it('refuses a second date it cannot read, and lets an empty one mean "from the profile"', () => {
     const bad = buildDraft({ ...base, due: 'next week' });
     expect(bad.ok).toBe(false);
     if (bad.ok) return;
-    expect(bad.errors).toContain('Splatnost musí být ve tvaru RRRR-MM-DD, nebo prázdné.');
+    expect(bad.errors).toContain('Splatnost musí být ve tvaru DD/MM/RRRR, nebo prázdné.');
 
     const empty = buildDraft({ ...base, due: '', duzp: '' });
     expect(empty.ok).toBe(true);

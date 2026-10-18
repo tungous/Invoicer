@@ -384,6 +384,34 @@ describe('creating an invoice (a writable dashboard)', () => {
     expect(response.body).toContain('Doklad se neuložil.');
     expect(response.body).toContain('stav');
   });
+
+  it('updates the status of an invoice', async () => {
+    const res = await formApp.inject({
+      method: 'POST',
+      url: '/invoices/2026-0001/status',
+      payload: 'status=paid',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe('/invoices/2026-0001');
+
+    const path = join(root, '2026', '2026-0001 - Acme s.r.o..md');
+    const written = parseInvoiceDocument(readFileSync(path, 'utf8'), { vatRegistered: false });
+    expect(written.invoice.status).toBe('paid');
+  });
+
+  it('deletes an invoice', async () => {
+    const res = await formApp.inject({
+      method: 'POST',
+      url: '/invoices/2026-0002/delete',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe('/invoices');
+
+    const path = join(root, '2026', '2026-0002 - Beta a.s..md');
+    expect(existsSync(path)).toBe(false);
+  });
 });
 
 describe('the read-only dashboard', () => {

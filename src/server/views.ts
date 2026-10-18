@@ -188,6 +188,79 @@ form .required { color: var(--bad); }
 button.primary { border: 1px solid var(--accent); background: transparent; color: var(--accent);
                  font: inherit; padding: 7px 16px; cursor: pointer; }
 button.primary:hover { background: var(--accent); color: var(--bg); }
+.button-bad { border-color: var(--line); color: var(--bad); }
+.button-bad:hover { border-color: var(--bad); color: var(--bad); background: rgba(248, 113, 113, 0.08); }
+.status-form { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.date-field { position: relative; }
+.datepicker-popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 1000;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  padding: 12px;
+  width: 260px;
+  user-select: none;
+}
+.datepicker-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.datepicker-header button {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--fg);
+  cursor: pointer;
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 13px;
+}
+.datepicker-header button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.datepicker-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 11px;
+  color: var(--dim);
+  margin-bottom: 6px;
+}
+.datepicker-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.datepicker-day {
+  text-align: center;
+  padding: 5px 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+.datepicker-day:hover {
+  background: #1a2230;
+  color: var(--accent);
+}
+.datepicker-day.empty {
+  cursor: default;
+  background: transparent !important;
+}
+.datepicker-day.today {
+  border: 1px solid var(--line);
+}
+.datepicker-day.selected {
+  background: var(--accent);
+  color: #0b0f14;
+  font-weight: 700;
+}
 `;
 
 export interface LayoutOptions {
@@ -520,6 +593,24 @@ ${
   <a class="button" href="/invoices/${h(view.number)}/pdf">PDF</a>
   <a class="button" href="/invoices/${h(view.number)}/isdoc">ISDOC</a>
   <a class="button" href="/invoices/${h(view.number)}/sheet">List .txt</a>
+  ${
+    view.writable
+      ? `<form method="post" action="/invoices/${h(view.number)}/status" class="status-form">
+          <label for="status-select" class="dim" style="font-size:12px;margin:0 2px 0 8px;">Stav:</label>
+          <select id="status-select" name="status" style="width:auto;padding:5px 8px;">
+            <option value="draft"${view.status === 'draft' ? ' selected' : ''}>návrh</option>
+            <option value="sent"${view.status === 'sent' ? ' selected' : ''}>vystaveno</option>
+            <option value="paid"${view.status === 'paid' ? ' selected' : ''}>zaplaceno</option>
+            <option value="overdue"${view.status === 'overdue' ? ' selected' : ''}>po splatnosti</option>
+            <option value="void"${view.status === 'void' ? ' selected' : ''}>stornováno</option>
+          </select>
+          <button class="button" type="submit">Změnit stav</button>
+        </form>
+        <form method="post" action="/invoices/${h(view.number)}/delete" onsubmit="return confirm('Opravdu smazat fakturu ${h(view.number)}? Tato akce je nevratná.');" style="margin-left:auto;">
+          <button class="button button-bad" type="submit">Smazat fakturu</button>
+        </form>`
+      : ''
+  }
 </div>
 
 <section class="panel">
@@ -657,6 +748,13 @@ export function newInvoicePage(view: NewInvoiceView): string {
         .join('')}</ul></div>`
     : '';
 
+  const toDisplayDate = (val: string) => {
+    if (!val) return '';
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(val.trim());
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+    return val;
+  };
+
   const body = `
 <h1>Nová faktura</h1>
 <p class="sub">Číslo přidělí systém při uložení — <span class="amount">${h(view.nextNumber)}</span>. Uložením vznikne záznam; číslo se pak už nedá vrátit.</p>
@@ -667,12 +765,12 @@ ${problems}
   <section class="panel">
     <h2>Doklad</h2>
     <div class="grid cols-4">
-      <div class="field"><label for="issued">Vystaveno <span class="required">*</span></label>
-        <input type="date" id="issued" name="issued" value="${v('issued')}"></div>
-      <div class="field"><label for="due">Splatnost</label>
-        <input type="date" id="due" name="due" value="${v('due')}"></div>
-      <div class="field"><label for="duzp">DUZP</label>
-        <input type="date" id="duzp" name="duzp" value="${v('duzp')}"></div>
+      <div class="field date-field"><label for="issued">Vystaveno <span class="required">*</span></label>
+        <input type="text" id="issued" name="issued" value="${toDisplayDate(v('issued'))}" placeholder="DD/MM/RRRR" autocomplete="off" class="date-input"></div>
+      <div class="field date-field"><label for="due">Splatnost</label>
+        <input type="text" id="due" name="due" value="${toDisplayDate(v('due'))}" placeholder="DD/MM/RRRR" autocomplete="off" class="date-input"></div>
+      <div class="field date-field"><label for="duzp">DUZP</label>
+        <input type="text" id="duzp" name="duzp" value="${toDisplayDate(v('duzp'))}" placeholder="DD/MM/RRRR" autocomplete="off" class="date-input"></div>
       <div class="field"><label for="currency">Měna</label>
         <select id="currency" name="currency">${choices('currency', CURRENCY_CHOICES)}</select></div>
       <div class="field"><label for="lang">Jazyk</label>
@@ -723,7 +821,145 @@ ${problems}
     <button class="primary" type="submit">Uložit doklad</button>
     <a class="button" href="/invoices">Zrušit</a>
   </div>
-</form>`;
+</form>
+<script>
+(function() {
+  const MONTHS_CS = ['Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen', 'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'];
+  const WEEKDAYS_CS = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
+
+  let activePopup = null;
+  let activeInput = null;
+
+  function parseInputDate(val) {
+    if (!val) return new Date();
+    const parts = val.trim().split(/[\/.]/);
+    if (parts.length === 3) {
+      if (parts[0].length === 4) return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      return new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+    }
+    return new Date();
+  }
+
+  function closePopup() {
+    if (activePopup) {
+      activePopup.remove();
+      activePopup = null;
+      activeInput = null;
+    }
+  }
+
+  function openPicker(input) {
+    closePopup();
+    activeInput = input;
+    const initial = parseInputDate(input.value);
+    let viewYear = initial.getFullYear();
+    let viewMonth = initial.getMonth();
+
+    const popup = document.createElement('div');
+    popup.className = 'datepicker-popup';
+
+    function render() {
+      popup.innerHTML = '';
+      const header = document.createElement('div');
+      header.className = 'datepicker-header';
+
+      const prev = document.createElement('button');
+      prev.type = 'button';
+      prev.textContent = '<';
+      prev.onclick = (e) => {
+        e.stopPropagation();
+        viewMonth--;
+        if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+        render();
+      };
+
+      const title = document.createElement('span');
+      title.textContent = MONTHS_CS[viewMonth] + ' ' + viewYear;
+
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.textContent = '>';
+      next.onclick = (e) => {
+        e.stopPropagation();
+        viewMonth++;
+        if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+        render();
+      };
+
+      header.appendChild(prev);
+      header.appendChild(title);
+      header.appendChild(next);
+      popup.appendChild(header);
+
+      const weekdays = document.createElement('div');
+      weekdays.className = 'datepicker-weekdays';
+      WEEKDAYS_CS.forEach((day) => {
+        const d = document.createElement('span');
+        d.textContent = day;
+        weekdays.appendChild(d);
+      });
+      popup.appendChild(weekdays);
+
+      const daysGrid = document.createElement('div');
+      daysGrid.className = 'datepicker-days';
+
+      const firstDay = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+      for (let i = 0; i < firstDay; i++) {
+        const empty = document.createElement('div');
+        empty.className = 'datepicker-day empty';
+        daysGrid.appendChild(empty);
+      }
+
+      const today = new Date();
+      for (let d = 1; d <= daysInMonth; d++) {
+        const cell = document.createElement('div');
+        cell.className = 'datepicker-day';
+        cell.textContent = String(d);
+
+        if (viewYear === today.getFullYear() && viewMonth === today.getMonth() && d === today.getDate()) {
+          cell.classList.add('today');
+        }
+
+        const currVal = parseInputDate(activeInput.value);
+        if (activeInput.value && viewYear === currVal.getFullYear() && viewMonth === currVal.getMonth() && d === currVal.getDate()) {
+          cell.classList.add('selected');
+        }
+
+        cell.onclick = (e) => {
+          e.stopPropagation();
+          const dd = String(d).padStart(2, '0');
+          const mm = String(viewMonth + 1).padStart(2, '0');
+          activeInput.value = dd + '/' + mm + '/' + viewYear;
+          activeInput.dispatchEvent(new Event('change', { bubbles: true }));
+          closePopup();
+        };
+        daysGrid.appendChild(cell);
+      }
+      popup.appendChild(daysGrid);
+    }
+
+    render();
+    input.parentElement.appendChild(popup);
+    activePopup = popup;
+  }
+
+  document.querySelectorAll('.date-input').forEach((input) => {
+    input.addEventListener('focus', () => openPicker(input));
+    input.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!activePopup || activeInput !== input) openPicker(input);
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (activePopup && !activePopup.contains(e.target)) {
+      closePopup();
+    }
+  });
+})();
+</script>`;
 
   return layout({
     title: `${view.mark} · Nová faktura`,

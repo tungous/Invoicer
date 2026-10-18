@@ -31,7 +31,7 @@ export const cs: Labels = {
   to: '[ Odběratel ]',
   ico: 'IČO',
   dic: 'DIČ',
-  columns: { desc: 'POPIS', qty: 'MNOŽSTVÍ', price: 'CENA', amount: 'ČÁSTKA' },
+  columns: { desc: 'Popis', qty: 'Množství', price: 'Cena', amount: 'Částka' },
   total: 'Celkem',
   payment: '[ Platba ]',
   payLabel: {
@@ -54,7 +54,7 @@ export const en: Labels = {
   to: '[ Bill to ]',
   ico: 'Reg. no.',
   dic: 'VAT no.',
-  columns: { desc: 'DESCRIPTION', qty: 'QTY', price: 'UNIT PRICE', amount: 'AMOUNT' },
+  columns: { desc: 'Description', qty: 'Qty', price: 'Unit price', amount: 'Amount' },
   total: 'Total due',
   payment: '[ Payment ]',
   payLabel: {

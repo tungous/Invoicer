@@ -57,7 +57,7 @@ describe('pagination', () => {
     for (const page of pages) {
       const text = sheetText(page.rows);
       expect(text).toContain('[ Faktura ]');
-      expect(text).toContain('POPIS');
+      expect(text).toContain('Popis');
     }
     for (const page of pages.slice(1)) {
       const text = sheetText(page.rows);
@@ -102,7 +102,7 @@ describe('pagination', () => {
     const { pages } = pagesFor(40);
     for (const page of pages) {
       const lines = sheetText(page.rows).split('\n');
-      const headerRule = lines.findIndex((l) => l.includes('POPIS'));
+      const headerRule = lines.findIndex((l) => l.includes('Popis'));
       expect(headerRule).toBeGreaterThanOrEqual(0);
       let last = -1;
       for (let i = headerRule + 2; i < lines.length; i += 1) {

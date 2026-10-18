@@ -29,8 +29,9 @@ exports[`sheet content > matches the golden snapshot 1`] = `
 |                                                                                             |
 |                                                                                             |
 |                                                                                             |
+|                                                                                             |
 |   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -   |
-|  POPIS                                            MNOŽSTVÍ            CENA          ČÁSTKA  |
+|  Popis                                            Množství            Cena          Částka  |
 |   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -   |
 |  Platforma - tým                                       112       380,00 Kč    42 560,00 Kč  |
 |  112 licencí, 1. 6. 2026 až 30. 6. 2026                                                     |
@@ -43,6 +44,7 @@ exports[`sheet content > matches the golden snapshot 1`] = `
 |  Úpravy šablony faktury a exportu pro                                                       |
 |  účetnictví, červen 2026                                                                    |
 |   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -   |
+|                                                                                             |
 |                                                                                             |
 |                                                                                             |
 |                                                                                             |
@@ -66,8 +68,6 @@ exports[`sheet content > matches the golden snapshot 1`] = `
 |  [ Platba ]                                                                                 |
 |  Příjemce           TUNG STUDIO                                                             |
 |  Číslo účtu         1234567890/0300                                                         |
-|  IBAN               CZ65 0800 0000 1920 0123 4567                                           |
-|  BIC                GIBACZPX                                                                |
 |  Banka              Česká spořitelna                                                        |
 |  VS                 20260007                                                                |
 |                                                                                             |

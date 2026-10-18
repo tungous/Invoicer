@@ -32,6 +32,7 @@ import {
   type Store,
 } from '../invoice/store';
 import { draftInvoice } from '../mcp/tools';
+import { deleteInvoice, setInvoiceStatus, STATUSES, type Status } from '../invoice/update';
 import { fontFaceCss } from '../render/fonts';
 import { checkDocument, extractSheet, parseInvoiceDocument } from '../render/markdown';
 import { invoicePdf } from '../render/pdf';
@@ -251,6 +252,39 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       // Reached the store and failed there: a number taken while the form was
       // open, or something the schema minds that the form does not.
       return again([explainWriteFailure(err)]);
+    }
+  });
+
+  app.post('/invoices/:number/status', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const { number } = req.params as { number: string };
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const status = String(body.status ?? '').trim() as Status;
+    if (!STATUSES.includes(status)) {
+      return reply.code(400).send('Neplatný stav dokladu\n');
+    }
+    try {
+      await serial(() => setInvoiceStatus(store, { number, status }));
+      return reply
+        .code(303)
+        .header('location', `/invoices/${encodeURIComponent(number)}`)
+        .send();
+    } catch (err) {
+      return reply.code(400).send((err as Error).message);
+    }
+  });
+
+  app.post('/invoices/:number/delete', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const { number } = req.params as { number: string };
+    try {
+      await serial(() => deleteInvoice(store, number));
+      return reply
+        .code(303)
+        .header('location', '/invoices')
+        .send();
+    } catch (err) {
+      return reply.code(400).send((err as Error).message);
     }
   });
 

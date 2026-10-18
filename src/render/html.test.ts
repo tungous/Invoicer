@@ -83,7 +83,7 @@ describe('sheetHtml', () => {
 
   it('keeps the frame as real text', () => {
     expect(html).toContain('[ Faktura ]');
-    expect(html).toContain('POPIS');
+    expect(html).toContain('Popis');
     expect(html).toContain('56 800,00 Kč');
   });
 

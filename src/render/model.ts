@@ -60,8 +60,11 @@ export function toSheetModel(invoice: Invoice, profile: Profile, m: Metrics): Sh
   const payRows: [string, string][] = [[L.payLabel.beneficiary, payment.beneficiary]];
   // the domestic account first: it is what almost every payment will use
   if (payment.account) payRows.push([L.payLabel.account, payment.account]);
-  payRows.push([L.payLabel.iban, payment.iban]);
-  if (payment.bic) payRows.push([L.payLabel.bic, payment.bic]);
+  const isCzk = (invoice.currency ?? profile.defaults.currency).toUpperCase() === 'CZK';
+  if (!isCzk || !payment.account) {
+    payRows.push([L.payLabel.iban, payment.iban]);
+    if (payment.bic) payRows.push([L.payLabel.bic, payment.bic]);
+  }
   if (payment.bank) payRows.push([L.payLabel.bank, payment.bank]);
   payRows.push([L.payLabel.vs, payment.variable_symbol ?? variableSymbol(invoice.number)]);
 

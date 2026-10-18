@@ -47,6 +47,23 @@ export function normalizeAmount(raw: string): string {
   return stripped.endsWith('.') ? stripped.slice(0, -1) : stripped;
 }
 
+/**
+ * Normalise human-entered dates (DD/MM/YYYY or DD.MM.YYYY or YYYY-MM-DD) into ISO YYYY-MM-DD.
+ */
+export function normalizeDate(raw: string): string {
+  const s = raw.trim();
+  if (!s) return '';
+  if (ISO_DATE.test(s)) return s;
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if (m) {
+    const d = m[1].padStart(2, '0');
+    const mo = m[2].padStart(2, '0');
+    const y = m[3];
+    return `${y}-${mo}-${d}`;
+  }
+  return s;
+}
+
 /** What the form is filled with before anyone types: the profile's defaults. */
 export function formDefaults(profile: Pick<Profile, 'defaults'>, today: string): FormValues {
   return {
@@ -80,17 +97,17 @@ export function buildDraft(values: FormValues): DraftBuild {
   const name = get('client_name');
   if (!name) errors.push('Chybí název odběratele.');
 
-  const issued = get('issued');
-  if (!ISO_DATE.test(issued)) errors.push('Datum vystavení musí být ve tvaru RRRR-MM-DD.');
+  const issued = normalizeDate(get('issued'));
+  if (!ISO_DATE.test(issued)) errors.push('Datum vystavení musí být ve tvaru DD/MM/RRRR (nebo RRRR-MM-DD).');
 
-  for (const [key, label] of [
-    ['due', 'Splatnost'],
-    ['duzp', 'DUZP'],
-  ] as const) {
-    const value = get(key);
-    if (value && !ISO_DATE.test(value)) {
-      errors.push(`${label} musí být ve tvaru RRRR-MM-DD, nebo prázdné.`);
-    }
+  const due = normalizeDate(get('due'));
+  if (due && !ISO_DATE.test(due)) {
+    errors.push('Splatnost musí být ve tvaru DD/MM/RRRR, nebo prázdné.');
+  }
+
+  const duzp = normalizeDate(get('duzp'));
+  if (duzp && !ISO_DATE.test(duzp)) {
+    errors.push('DUZP musí být ve tvaru DD/MM/RRRR, nebo prázdné.');
   }
 
   const items: DraftInput['items'] = [];
@@ -150,8 +167,6 @@ export function buildDraft(values: FormValues): DraftBuild {
   const dic = get('client_dic');
   const country = get('client_country');
   const email = get('client_email');
-  const due = get('due');
-  const duzp = get('duzp');
   const currency = get('currency');
   const lang = get('lang');
   const status = get('status');

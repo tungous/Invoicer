@@ -9,13 +9,13 @@
  * become different when the money arrives.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isoToday } from '../core/dates';
 import { dec, decToFixed, fromMinor } from '../core/money';
 import { computeTotals } from '../core/totals';
 import { parseInvoice } from '../core/schema';
 import { invoiceMarkdown, parseInvoiceDocument, renderSheetPages } from '../render/markdown';
-import { findDocument, unknownNumberMessage, type Store } from './store';
+import { findDocument, isdocPathFor, pdfPathFor, unknownNumberMessage, type Store } from './store';
 
 export const STATUSES = ['draft', 'sent', 'paid', 'overdue', 'void'] as const;
 export type Status = (typeof STATUSES)[number];
@@ -112,6 +112,11 @@ export function setInvoiceStatus(store: Store, input: StatusInput): StatusResult
   );
   writeFileSync(found.path, invoiceMarkdown(next, store.profile), 'utf8');
 
+  const cachedPdf = pdfPathFor(found.path);
+  if (existsSync(cachedPdf)) unlinkSync(cachedPdf);
+  const cachedIsdoc = isdocPathFor(found.path);
+  if (existsSync(cachedIsdoc)) unlinkSync(cachedIsdoc);
+
   const pages = renderSheetPages(next, store.profile);
   return {
     number: next.number,
@@ -147,4 +152,16 @@ export function recordPayment(store: Store, input: PaymentInput): StatusResult {
     ...(input.note ? { note: input.note } : {}),
     ...(input.now ? { now: input.now } : {}),
   });
+}
+
+/** Delete an invoice and any rendered artifacts (PDF, ISDOC). */
+export function deleteInvoice(store: Store, number: string): boolean {
+  const found = findDocument(store.root, number);
+  if (!found) return false;
+  if (existsSync(found.path)) unlinkSync(found.path);
+  const pdf = pdfPathFor(found.path);
+  if (existsSync(pdf)) unlinkSync(pdf);
+  const isdoc = isdocPathFor(found.path);
+  if (existsSync(isdoc)) unlinkSync(isdoc);
+  return true;
 }
