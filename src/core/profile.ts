@@ -62,7 +62,7 @@ export const PrintSchema = z.object({
 
 export const AuthSchema = z
   .object({
-    password: z.string().optional(),
+    password: z.string().nullable().optional(),
   })
   .optional();
 
