@@ -78,7 +78,7 @@ export interface AppOptions {
 export function buildApp(opts: AppOptions): FastifyInstance {
   const { store } = opts;
   const writable = opts.writable === true;
-  const password = opts.password?.trim();
+  const password = (opts.password ?? store.profile.auth?.password)?.trim();
   const hasAuth = Boolean(password);
   const mark = store.profile.issuer.wordmark?.trim() || 'invoicer';
   const app = Fastify({ logger: false });

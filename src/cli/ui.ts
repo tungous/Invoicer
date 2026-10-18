@@ -25,12 +25,12 @@ const port = Number(flag(args, '--port') ?? process.env.INVOICER_PORT ?? 3000);
 const host = flag(args, '--host') ?? process.env.INVOICER_HOST ?? '127.0.0.1';
 const writable =
   args.includes('--writable') || ['1', 'true', 'yes'].includes((process.env.INVOICER_WRITABLE ?? '').toLowerCase());
-const password = flag(args, '--password') ?? process.env.INVOICER_PASSWORD;
-
 const store = openStore({
   ...(root ? { root } : {}),
   ...(profilePath ? { profilePath } : {}),
 });
+
+const password = flag(args, '--password') ?? process.env.INVOICER_PASSWORD ?? store.profile.auth?.password;
 
 const app = buildApp({
   store,

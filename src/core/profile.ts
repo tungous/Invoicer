@@ -60,12 +60,19 @@ export const PrintSchema = z.object({
   logo_height_mm: z.number().positive().max(60).default(4.5),
 });
 
+export const AuthSchema = z
+  .object({
+    password: z.string().optional(),
+  })
+  .optional();
+
 export const ProfileSchema = z.object({
   issuer: IssuerSchema,
   bank: BankSchema,
   numbering: NumberingSchema.default({}),
   defaults: DefaultsSchema.default({}),
   print: PrintSchema.default({}),
+  auth: AuthSchema,
 });
 
 export type Profile = z.infer<typeof ProfileSchema>;

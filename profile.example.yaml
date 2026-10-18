@@ -63,3 +63,9 @@ print:
   # height of the logo in the header, in mm. The sheet keeps its grid; the mark
   # is positioned over the header band and never reflows a line.
   logo_height_mm: 4.5
+
+# Optional dashboard password protection. Can also be set via INVOICER_PASSWORD
+# environment variable or --password CLI flag. Leave null/empty to disable auth.
+auth:
+  password: null
+
