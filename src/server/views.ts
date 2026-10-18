@@ -161,9 +161,73 @@ pre.ascii b { color: var(--fg); font-weight: 400; }
 .paper { background: var(--paper); color: #000; padding: 18px 20px; overflow-x: auto; }
 .paper pre { margin: 0; font: 12px/1.35 'JetBrains Mono', monospace; white-space: pre; }
 .warn { border: 1px solid var(--warn); color: var(--warn); padding: 10px 14px; margin-bottom: 16px; }
-.actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 18px; }
-.button { border: 1px solid var(--line); padding: 6px 12px; color: var(--fg); }
-.button:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; }
+.button {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid var(--line);
+  padding: 6px 12px;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+  border-radius: 0;
+  box-sizing: border-box;
+  text-decoration: none;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  text-decoration: none;
+  background: transparent;
+}
+.button:focus { outline: 0; }
+.button.button-bad {
+  border-color: var(--line);
+  color: var(--bad);
+}
+.button.button-bad:hover {
+  border-color: var(--bad);
+  color: var(--bad);
+  background: rgba(248, 113, 113, 0.08);
+  text-decoration: none;
+}
+
+.status-form { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.status-form label {
+  display: inline-block;
+  color: var(--dim);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0 0 0 4px;
+}
+.status-form select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: auto;
+  background: #0d131a;
+  color: var(--fg);
+  border: 1px solid var(--line);
+  padding: 6px 28px 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  border-radius: 0;
+  cursor: pointer;
+  box-sizing: border-box;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"><path fill="%238896a6" d="M0 0l5 6 5-6z"/></svg>');
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+.status-form select:focus { outline: 0; border-color: var(--accent); }
 footer { margin-top: 34px; padding-top: 12px; border-top: 1px dashed var(--line);
          color: var(--faint); font-size: 12px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .empty { color: var(--dim); padding: 22px 0; }
@@ -188,9 +252,6 @@ form .required { color: var(--bad); }
 button.primary { border: 1px solid var(--accent); background: transparent; color: var(--accent);
                  font: inherit; padding: 7px 16px; cursor: pointer; }
 button.primary:hover { background: var(--accent); color: var(--bg); }
-.button-bad { border-color: var(--line); color: var(--bad); }
-.button-bad:hover { border-color: var(--bad); color: var(--bad); background: rgba(248, 113, 113, 0.08); }
-.status-form { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .date-field { position: relative; }
 .datepicker-popup {
@@ -596,8 +657,8 @@ ${
   ${
     view.writable
       ? `<form method="post" action="/invoices/${h(view.number)}/status" class="status-form">
-          <label for="status-select" class="dim" style="font-size:12px;margin:0 2px 0 8px;">Stav:</label>
-          <select id="status-select" name="status" style="width:auto;padding:5px 8px;">
+          <label for="status-select">stav:</label>
+          <select id="status-select" name="status">
             <option value="draft"${view.status === 'draft' ? ' selected' : ''}>návrh</option>
             <option value="sent"${view.status === 'sent' ? ' selected' : ''}>vystaveno</option>
             <option value="paid"${view.status === 'paid' ? ' selected' : ''}>zaplaceno</option>
@@ -606,7 +667,7 @@ ${
           </select>
           <button class="button" type="submit">Změnit stav</button>
         </form>
-        <form method="post" action="/invoices/${h(view.number)}/delete" onsubmit="return confirm('Opravdu smazat fakturu ${h(view.number)}? Tato akce je nevratná.');" style="margin-left:auto;">
+        <form method="post" action="/invoices/${h(view.number)}/delete" onsubmit="return confirm('Opravdu smazat fakturu ${h(view.number)}? Tato akce je nevratná.');" style="margin-left:auto;display:inline-flex;">
           <button class="button button-bad" type="submit">Smazat fakturu</button>
         </form>`
       : ''
