@@ -67,7 +67,7 @@ describe('logoFor', () => {
   it('returns the inlined mark and the configured height', () => {
     const logo = logoFor(profileWithLogo(LOGO_FILE));
     expect(logo?.dataUri.startsWith('data:image/png;base64,')).toBe(true);
-    expect(logo?.heightMm).toBe(12);
+    expect(logo?.heightMm).toBe(6);
   });
 
   it('throws when the configured file is missing, rather than printing nothing', () => {
@@ -75,7 +75,7 @@ describe('logoFor', () => {
   });
 });
 
-describe('the mark and the wordmark are mutually exclusive', () => {
+describe('the mark and the wordmark are paired', () => {
   const m = metrics({ W: 95, H: 72, pad: 2 });
   const invoice = parseInvoice(DEMO_INVOICE, { vatRegistered: false });
 
@@ -85,10 +85,10 @@ describe('the mark and the wordmark are mutually exclusive', () => {
     expect(model.logo).toBeUndefined();
   });
 
-  it('blanks the wordmark and carries the logo when there is one', () => {
+  it('pairs the issuer name with the logo when there is one', () => {
     const model = toSheetModel(invoice, profileWithLogo(LOGO_FILE), m);
-    expect(model.wordmark).toBe('');
-    expect(model.logo?.heightMm).toBe(12);
+    expect(model.wordmark).toBe('TUNG STUDIO');
+    expect(model.logo?.heightMm).toBe(6);
   });
 });
 

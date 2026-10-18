@@ -64,12 +64,12 @@ describe('invoicePdf', () => {
         issuer: { ...DEMO_PROFILE.issuer, logo: 'tung-logo-256px-black.png' },
       });
       const invoice = parseInvoice(DEMO_INVOICE, { vatRegistered: false });
-      const result = await invoicePdf(invoice, logoProfile);
+      const result = await invoicePdf(invoice, logoProfile, { includeHtml: true });
 
       expect(checkPdf(result, 1)).toEqual([]);
       const raw = Buffer.from(result.bytes).toString('latin1');
       expect(raw).toMatch(/\/Subtype\s*\/Image/);
-      expect(raw).not.toContain('TUNG STUDIO'); // the wordmark is replaced, not doubled
+      expect(result.html).toContain('TUNG STUDIO'); // the brand name is rendered beside the logo
     },
     TIMEOUT,
   );

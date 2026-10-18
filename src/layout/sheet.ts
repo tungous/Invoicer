@@ -57,6 +57,8 @@ export interface SheetModel {
   totals: { label: string; value: string }[];
   payment: { header: string; rows: [string, string][] };
   footer: string[];
+  /** true when the invoice carries extra notes; when absent/false, bottom gap is omitted */
+  hasNotes?: boolean;
   /** rendered bottom-right when the document runs to more than one page */
   pageLabel: (n: number, total: number) => string;
 }
@@ -307,7 +309,8 @@ export function buildBlocks(
   rows(totalsRows(model, m));
   blocks.push({ kind: 'gap', weight: weights.beforePayment });
   rows(paymentRows(model, m));
-  blocks.push({ kind: 'gap', weight: weights.bottom });
+  const bottomWeight = model.hasNotes ? weights.bottom : 0;
+  blocks.push({ kind: 'gap', weight: bottomWeight });
   rows([frameRule(W)]);
   return blocks;
 }

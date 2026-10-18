@@ -10,6 +10,7 @@ exports[`sheet content > matches the golden snapshot 1`] = `
 |                                                                                             |
 |                                                                                             |
 |                                                                                             |
+|                                                                                             |
 |   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -   |
 |                                                                                             |
 |  [ Dodavatel ]                                [ Odběratel ]                                 |
@@ -60,6 +61,8 @@ exports[`sheet content > matches the golden snapshot 1`] = `
 |                                                                                             |
 |                                                                                             |
 |                                                                                             |
+|                                                                                             |
+|                                                                                             |
 |  [ Platba ]                                                                                 |
 |  Příjemce           TUNG STUDIO                                                             |
 |  Číslo účtu         1234567890/0300                                                         |
@@ -69,8 +72,5 @@ exports[`sheet content > matches the golden snapshot 1`] = `
 |  VS                 20260007                                                                |
 |                                                                                             |
 |  Nejsem plátce DPH.                                                                         |
-|                                                                                             |
-|                                                                                             |
-|                                                                                             |
 + - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - +"
 `;

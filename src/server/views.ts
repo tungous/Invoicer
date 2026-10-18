@@ -72,17 +72,17 @@ function badge(status: string): string {
 
 export const STYLE = `
 :root {
-  --bg: #080c0a;
-  --fg: #cfe6d6;
-  --dim: #6d8b78;
-  --faint: #3b5446;
-  --line: #27402f;
-  --panel: #0c1410;
-  --accent: #7fd2a3;
-  --info: #7fb6d2;
-  --good: #7fd2a3;
-  --warn: #e2b95f;
-  --bad: #e08b7a;
+  --bg: #0b0f14;
+  --fg: #e2e8f0;
+  --dim: #8896a6;
+  --faint: #445163;
+  --line: #202b38;
+  --panel: #111720;
+  --accent: #38bdf8;
+  --info: #38bdf8;
+  --good: #38bdf8;
+  --warn: #fbbf24;
+  --bad: #f87171;
   --paper: #ffffff;
 }
 * { box-sizing: border-box; }
@@ -104,12 +104,16 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .nowrap { white-space: nowrap; }
 
 header.top {
-  display: flex; align-items: baseline; justify-content: space-between;
+  display: flex; align-items: center; justify-content: space-between;
   gap: 18px; flex-wrap: wrap;
-  border-bottom: 1px dashed var(--line); padding-bottom: 12px; margin-bottom: 24px;
+  border-bottom: 1px dashed var(--line); padding-bottom: 14px; margin-bottom: 24px;
 }
-.mark { color: var(--accent); font-weight: 700; letter-spacing: 0.02em; }
+.mark { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; letter-spacing: 0.02em; }
 .mark .dim { font-weight: 400; }
+.brand-link { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); text-decoration: none; }
+.brand-link:hover { text-decoration: none; color: var(--accent); }
+.nav-logo { height: 18px; width: 18px; object-fit: contain; filter: invert(1); vertical-align: middle; }
+nav { display: flex; align-items: center; }
 nav a { margin-left: 16px; color: var(--dim); }
 nav a.active { color: var(--fg); border-bottom: 1px solid var(--accent); }
 nav a:hover { color: var(--fg); }
@@ -119,24 +123,25 @@ h2 { font-size: 13px; font-weight: 400; text-transform: uppercase; letter-spacin
      color: var(--dim); margin: 0 0 12px; }
 p.sub { margin: 0 0 22px; color: var(--dim); }
 
-.grid { display: grid; gap: 16px; }
+.grid { display: grid; gap: 16px; margin-top: 16px; }
 .cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 820px) { .cols-4, .cols-2 { grid-template-columns: 1fr; } }
 
-.panel { border: 1px dashed var(--line); background: var(--panel); padding: 15px 17px; }
-.panel + .panel { margin-top: 16px; }
+.panel { border: 1px dashed var(--line); background: var(--panel); padding: 15px 17px; margin-top: 16px; }
+.grid > .panel { margin-top: 0; }
+.kpi { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
 .kpi .label { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; }
-.kpi .value { font-size: 21px; margin-top: 6px; font-variant-numeric: tabular-nums; }
-.kpi .value.small { font-size: 15px; }
-.kpi .note { color: var(--faint); font-size: 12px; margin-top: 4px; }
+.kpi .value { font-size: 20px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.kpi .value.small { font-size: 18px; }
+.kpi .note { color: var(--faint); font-size: 12px; }
 
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 7px 10px 7px 0; border-bottom: 1px dashed var(--line); text-align: left; vertical-align: baseline; }
 th { color: var(--dim); font-weight: 400; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
 tr:last-child td { border-bottom: 0; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-tbody tr:hover td { background: #0f1a14; }
+tbody tr:hover td { background: #161e2b; }
 
 .badge { display: inline-block; padding: 1px 7px; border: 1px solid currentColor; font-size: 12px; }
 .badge.good { color: var(--good); } .badge.info { color: var(--info); }
@@ -149,7 +154,7 @@ tbody tr:hover td { background: #0f1a14; }
 .chart-bar-now { fill-opacity: 1; }
 .chart-bar:hover { fill-opacity: 1; }
 .chart-tick, .chart-axis { fill: var(--dim); font-size: 11px; font-family: inherit; }
-pre.ascii { margin: 10px 0 0; padding: 12px 14px; background: #060a08; border: 1px dashed var(--line);
+pre.ascii { margin: 10px 0 0; padding: 12px 14px; background: #0d131a; border: 1px dashed var(--line);
             overflow-x: auto; font-size: 12.5px; line-height: 1.5; color: var(--dim); }
 pre.ascii b { color: var(--fg); font-weight: 400; }
 
@@ -167,7 +172,7 @@ footer { margin-top: 34px; padding-top: 12px; border-top: 1px dashed var(--line)
 form label { display: block; color: var(--dim); font-size: 12px; text-transform: uppercase;
              letter-spacing: 0.08em; margin-bottom: 4px; }
 form input, form select, form textarea {
-  width: 100%; background: #060a08; color: var(--fg); font: inherit;
+  width: 100%; background: #0d131a; color: var(--fg); font: inherit;
   border: 1px solid var(--line); padding: 6px 8px; border-radius: 0;
 }
 form input:focus, form select:focus, form textarea:focus { outline: 0; border-color: var(--accent); }
@@ -210,6 +215,7 @@ export function layout(opts: LayoutOptions): string {
         `<a href="${item.href}"${item.key === opts.active ? ' class="active"' : ''}>${item.label}</a>`,
     )
     .join('');
+  const cleanName = opts.mark.replace(/^[*]\s*/, '').trim();
   return `<!doctype html>
 <html lang="cs">
 <head>
@@ -221,7 +227,13 @@ export function layout(opts: LayoutOptions): string {
 <body>
 <div class="wrap">
 <header class="top">
-  <div class="mark">${h(opts.mark)}<span class="dim"> / fakturace</span></div>
+  <div class="mark">
+    <a href="/" class="brand-link">
+      <img src="/assets/logo.png" class="nav-logo" alt="" width="18" height="18" onerror="this.style.display='none'">
+      <span>${h(cleanName)}</span>
+    </a>
+    <span class="dim"> / fakturace</span>
+  </div>
   <nav>${nav}</nav>
 </header>
 ${opts.body}
@@ -345,7 +357,7 @@ export function dashboardPage(view: DashboardView): string {
 
 ${charts || '<section class="panel"><h2>Fakturováno po měsících</h2><div class="empty">Žádná data.</div></section>'}
 
-<section class="grid cols-2" style="margin-top:16px">
+<section class="grid cols-2">
   <div class="panel">
     <h2>Podle stavu</h2>
     <table><thead><tr><th>Stav</th><th class="num">Počet</th><th class="num">Částka</th></tr></thead>

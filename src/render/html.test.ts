@@ -67,7 +67,7 @@ describe('sheetHtml', () => {
   const html = sheetHtml(pages, m, { print: profile.print, lang: 'cs', docTitle: '2026-0007' });
 
   it('sets an A4 page with the configured margins', () => {
-    expect(html).toContain('@page { size: A4 portrait; margin: 12mm 14mm; }');
+    expect(html).toContain('@page { size: A4 portrait; margin: 12mm 0; }');
   });
 
   it('inlines the font rather than depending on the system', () => {
@@ -123,9 +123,9 @@ describe('sheetHtml with a brand mark', () => {
     expect(html.split('class="logo"').length - 1).toBe(1);
     expect(html).toContain('class="logo" src="data:image/png;base64,');
     expect(html).toContain('position: absolute');
-    // the grid is untouched: same number of rows, and the wordmark is gone
+    expect(html).toContain('class="brand"');
+    // the grid is untouched: same number of rows
     expect(html.split('class="line"').length - 1).toBe(lines);
-    expect(html).not.toContain('* TUNG STUDIO');
   });
 
   it('draws the mark on the first page only', () => {

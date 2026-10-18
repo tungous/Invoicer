@@ -62,4 +62,4 @@ print:
   page: A4
   # height of the logo in the header, in mm. The sheet keeps its grid; the mark
   # is positioned over the header band and never reflows a line.
-  logo_height_mm: 12
+  logo_height_mm: 6

@@ -138,6 +138,7 @@ export async function invoicePdf(
     print: profile.print,
     lang: invoice.lang,
     docTitle: invoice.number,
+    issuerName: profile.issuer.name || profile.issuer.legal_name,
     ...(model.logo ? { logo: model.logo } : {}),
   });
   const result = await htmlToPdf(html, opts);

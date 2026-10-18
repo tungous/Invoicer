@@ -73,9 +73,8 @@ export function toSheetModel(invoice: Invoice, profile: Profile, m: Metrics): Sh
 
   return {
     title: L.title[invoice.type],
-    // with a logo the mark replaces the wordmark, so the text and the print
-    // agree: the sheet never shows both
-    wordmark: logo ? '' : profile.issuer.wordmark,
+    // when a logo is used, the wordmark still carries the issuer name so text and print both have it
+    wordmark: logo ? (profile.issuer.name || profile.issuer.wordmark) : profile.issuer.wordmark,
     ...(logo ? { logo } : {}),
     meta,
     left: { header: L.from, lines: leftLines },
@@ -85,6 +84,7 @@ export function toSheetModel(invoice: Invoice, profile: Profile, m: Metrics): Sh
     totals: [{ label: L.total, value: money(computed.totalDueMinor) }],
     payment: { header: L.payment, rows: payRows },
     footer,
+    hasNotes: invoice.notes.length > 0,
     pageLabel: (n, total) => L.page(n, total),
   };
 }

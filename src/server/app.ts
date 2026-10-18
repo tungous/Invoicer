@@ -35,6 +35,7 @@ import { draftInvoice } from '../mcp/tools';
 import { fontFaceCss } from '../render/fonts';
 import { checkDocument, extractSheet, parseInvoiceDocument } from '../render/markdown';
 import { invoicePdf } from '../render/pdf';
+import { APP_ROOT, assetRoots, loadAsset } from '../render/logo';
 import { buildDraft, explainWriteFailure, formDefaults, readFormBody } from './form';
 import {
   STYLE,
@@ -127,6 +128,31 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       .header('cache-control', 'public, max-age=31536000, immutable')
       .type('text/css; charset=utf-8')
       .send(fontFaceCss());
+  });
+
+  const logoSpec = store.profile.issuer.logo ?? 'tung-logo-256px-black.png';
+  let logoBuffer: Buffer | null = null;
+  let logoMime = 'image/png';
+  try {
+    const resolved = loadAsset(logoSpec, assetRoots(store.profile));
+    logoBuffer = readFileSync(resolved.path);
+    logoMime = resolved.mime;
+  } catch {
+    try {
+      const fallback = loadAsset('tung-logo-256px-black.png', [APP_ROOT, process.cwd()]);
+      logoBuffer = readFileSync(fallback.path);
+      logoMime = fallback.mime;
+    } catch {
+      // no logo found
+    }
+  }
+
+  app.get('/assets/logo.png', async (_req, reply) => {
+    if (!logoBuffer) return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
+    return reply
+      .header('cache-control', 'public, max-age=3600')
+      .type(logoMime)
+      .send(logoBuffer);
   });
 
   app.get('/health', async (_req, reply) => {

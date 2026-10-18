@@ -96,6 +96,12 @@ describe('the shell', () => {
     expect(response.headers['cache-control']).toContain('immutable');
   });
 
+  it('serves the brand logo', async () => {
+    const response = await get('/assets/logo.png');
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('image/png');
+  });
+
   it('answers a health check with the repo it is reading', async () => {
     const response = await get('/health');
     expect(response.statusCode).toBe(200);

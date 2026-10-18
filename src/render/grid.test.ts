@@ -59,6 +59,7 @@ const MEASURE = `
     content: measure(lines[2]),
     lineHeights: [measure(lines[0]).height, measure(lines[5]).height],
     tops: [measure(lines[0]).top, measure(lines[1]).top, measure(lines[5]).top],
+    frame: document.querySelector('.frame')?.getBoundingClientRect(),
     sheetWidth: document.querySelector('.sheet').getBoundingClientRect().width,
     sheetHeight: document.querySelector('.sheet').getBoundingClientRect().height,
     sectionHeight: document.querySelector('.page').getBoundingClientRect().height,
@@ -73,6 +74,7 @@ interface Measured {
   content: RowBox;
   lineHeights: number[];
   tops: number[];
+  frame?: { left: number; right: number; width: number; height: number };
   sheetWidth: number;
   sheetHeight: number;
   sectionHeight: number;
@@ -119,7 +121,8 @@ describe('the printed grid is pixel-exact', () => {
         expect(measured.content.right - measured.content.left).toBeCloseTo(m.W * cellPx, 0);
 
         // it starts at the very left of the content box: no stray offset
-        expect(Math.abs(measured.first.left)).toBeLessThan(0.5);
+        const frameLeft = measured.frame ? measured.frame.left : 0;
+        expect(Math.abs(measured.first.left - frameLeft)).toBeLessThan(0.5);
 
         // and it stays inside the printable area, so nothing spills past the margin
         const widthMm = widthPx / measured.pxPerMm;

@@ -91,6 +91,8 @@ export interface SheetHtmlOptions {
   docTitle?: string;
   /** drawn over the header band of the first page only, without touching the grid */
   logo?: SheetLogo;
+  /** issuer name rendered beside the brand logo */
+  issuerName?: string;
 }
 
 export function sheetHtml(
@@ -101,19 +103,24 @@ export function sheetHtml(
   const grid = gridMetrics(m, opts.print);
   const logoCss = opts.logo
     ? [
-        // The mark sits over the header band, beside the title rule's left arm.
-        // It is out of flow, so no sheet line can ever be reflowed by artwork.
-        `.logo { position: absolute; left: 0; top: ${(grid.lineMm * 1.6).toFixed(3)}mm;` +
-          ` height: ${opts.logo.heightMm}mm; width: auto; max-width: 45mm;` +
-          ' object-fit: contain; object-position: left center; }',
+        '.brand {',
+        `  position: absolute; left: ${(opts.print.pad + 1) * grid.cellMm}mm;`,
+        `  top: ${2 * grid.lineMm}mm; height: ${grid.lineMm}mm;`,
+        `  display: flex; align-items: center; gap: ${(grid.cellMm * 0.9).toFixed(2)}mm;`,
+        '  background: #fff; z-index: 10;',
+        '}',
+        `.brand .logo { height: ${opts.logo.heightMm}mm; width: auto; max-width: 45mm;`,
+        '  object-fit: contain; object-position: left center; }',
+        `.brand .brand-name { font-family: '${FONT_FAMILY}', 'DejaVu Sans Mono', ui-monospace, monospace;`,
+        `  font-size: ${grid.fontMm}mm; font-weight: 700; color: #000; white-space: nowrap; line-height: 1; }`,
       ]
     : [];
   const css = [
     fontFaceCss(),
     '@page { size: A4 portrait; margin: ' +
-      `${opts.print.margin_mm.y}mm ${opts.print.margin_mm.x}mm; }`,
+      `${opts.print.margin_mm.y}mm 0; }`,
     '*, *::before, *::after { box-sizing: border-box; }',
-    'html, body { margin: 0; padding: 0; background: #fff; }',
+    'html, body { margin: 0; padding: 0; background: #fff; width: 100%; }',
     'body { color: #000; font-kerning: none; font-variant-ligatures: none;',
     '  -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
     '.sheet {',
@@ -122,14 +129,19 @@ export function sheetHtml(
     `  line-height: ${grid.lineMm}mm;`,
     '  font-kerning: none;',
     '  font-variant-ligatures: none;',
+    '  width: 100%;',
     '}',
     // `pre` lives on the line, never on the container: on the container it would
     // make the newlines between the line elements significant and double every page.
     `.line { height: ${grid.lineMm}mm; white-space: pre; }`,
     '.b { font-weight: 700; }',
     '.m { color: #000; }',
-    '.page { position: relative; break-after: page; break-inside: avoid; }',
+    '.page {',
+    '  position: relative; break-after: page; break-inside: avoid;',
+    '  display: flex; flex-direction: column; align-items: center; width: 100%;',
+    '}',
     '.page:last-child { break-after: auto; }',
+    '.frame { position: relative; width: fit-content; margin: 0 auto; }',
     ...logoCss,
     '@media screen {',
     '  body { background: #f2f2f2; }',
@@ -143,11 +155,11 @@ export function sheetHtml(
       const lines = page.rows.map((row) => `<div class="line">${rowHtml(row)}</div>`).join('\n');
       // the mark goes on the first page only; continuation pages repeat the
       // title rule and the column header, and artwork there would collide
-      const logo =
+      const brand =
         index === 0 && opts.logo
-          ? `<img class="logo" src="${opts.logo.dataUri}" alt="">`
+          ? `<div class="brand"><img class="logo" src="${opts.logo.dataUri}" alt=""><span class="brand-name">${escapeHtml(opts.issuerName ?? '')}</span></div>`
           : '';
-      return `<section class="page">\n${lines}\n${logo}\n</section>`;
+      return `<section class="page">\n<div class="frame">\n${brand}\n${lines}\n</div>\n</section>`;
     })
     .join('\n');
 
