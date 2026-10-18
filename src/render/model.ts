@@ -88,7 +88,7 @@ export function toSheetModel(invoice: Invoice, profile: Profile, m: Metrics): Sh
     });
     qrPayment = {
       dataUri: generateQrDataUri(spayd),
-      widthMm: 26,
+      widthMm: 23,
     };
   }
 

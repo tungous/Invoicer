@@ -172,14 +172,14 @@ export function sheetHtml(
           return payHeaders.some((h) => t.includes(h));
         });
         if (pRow >= 0) {
-          const widthMm = opts.qrPayment.widthMm ?? 26;
+          const widthMm = opts.qrPayment.widthMm ?? 23;
           const topMm = (pRow * grid.lineMm).toFixed(2);
           const rightMm = ((opts.print.pad + 1) * grid.cellMm).toFixed(2);
           qrHtml =
             `<div class="qr-payment" style="position: absolute; right: ${rightMm}mm; top: ${topMm}mm; ` +
             `display: flex; flex-direction: column; align-items: center; background: #fff; z-index: 10;">` +
-            `<span style="font-family: '${FONT_FAMILY}', monospace; font-size: ${(grid.fontMm * 0.82).toFixed(2)}mm; ` +
-            `font-weight: 700; letter-spacing: 0.08em; margin-bottom: 1.2mm; color: #000;">QR PLATBA</span>` +
+            `<span style="font-family: '${FONT_FAMILY}', monospace; font-size: ${(grid.fontMm * 0.8).toFixed(2)}mm; ` +
+            `font-weight: 700; letter-spacing: 0.08em; margin-bottom: 0.8mm; color: #000;">QR PLATBA</span>` +
             `<img src="${opts.qrPayment.dataUri}" style="width: ${widthMm}mm; height: ${widthMm}mm; ` +
             `object-fit: contain; display: block;" alt="QR Platba">` +
             `</div>`;
