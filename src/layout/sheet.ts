@@ -44,11 +44,18 @@ export interface SheetLogo {
   heightMm: number;
 }
 
+export interface SheetQrPayment {
+  dataUri: string;
+  widthMm?: number;
+}
+
 export interface SheetModel {
   title: string;
   wordmark: string;
   /** when set, the logo is drawn over the header and the wordmark is blank */
   logo?: SheetLogo;
+  /** when set, the payment QR code is drawn on the right side of the payment section */
+  qrPayment?: SheetQrPayment;
   meta: { label: string; value: string }[];
   left: SheetParty;
   right: SheetParty;

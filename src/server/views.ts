@@ -601,6 +601,16 @@ ${issueList(view.issues)}`;
   });
 }
 
+export interface DetailPayment {
+  beneficiary: string;
+  account?: string | null;
+  iban: string;
+  bic?: string | null;
+  bank?: string | null;
+  variableSymbol: string;
+  qrDataUri?: string | null;
+}
+
 export interface DetailView {
   number: string;
   client: string;
@@ -613,6 +623,7 @@ export interface DetailView {
   /** formatted for display by the caller */
   total: string;
   variableSymbol: string;
+  payment?: DetailPayment;
   /** the recorded settlement, when there is one; every value already formatted */
   paid: { date: string; amount: string | null; method: string | null } | null;
   /** every money value already formatted */
@@ -701,16 +712,53 @@ ${
       }
     </table>
   </div>
-  <div class="panel">
-    <h2>Soubor</h2>
-    <table>
-      <tr><td class="dim">Záznam</td><td class="right" title="${h(view.path)}">${h(view.fileName)}</td></tr>
-      <tr><td class="dim">PDF</td><td class="right">${view.hasPdf ? 'na disku' : '<span class="dim">vygeneruje se při otevření</span>'}</td></tr>
-      <tr><td class="dim">ISDOC</td><td class="right">${view.hasIsdoc ? 'na disku' : '<span class="dim">vygeneruje se při otevření</span>'}</td></tr>
-      <tr><td class="dim">Kontrola</td><td class="right">${view.drifted ? badge('overdue') : '<span class="badge good">v pořádku</span>'}</td></tr>
-    </table>
-  </div>
+  ${
+    view.payment
+      ? `<div class="panel">
+          <h2>Platba</h2>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;">
+            <table style="flex:1;">
+              <tr><td class="dim">Příjemce</td><td class="right">${h(view.payment.beneficiary)}</td></tr>
+              ${view.payment.account ? `<tr><td class="dim">Účet</td><td class="right">${h(view.payment.account)}</td></tr>` : ''}
+              ${view.currency !== 'CZK' || !view.payment.account ? `<tr><td class="dim">IBAN</td><td class="right" style="font-size:12px;">${h(view.payment.iban)}</td></tr>` : ''}
+              <tr><td class="dim">Variabilní symbol</td><td class="right">${h(view.payment.variableSymbol)}</td></tr>
+              <tr><td class="dim">Částka</td><td class="right amount">${h(view.total)}</td></tr>
+            </table>
+            ${
+              view.payment.qrDataUri
+                ? `<div style="display:flex;flex-direction:column;align-items:center;background:#fff;padding:6px;border:1px solid var(--line);flex-shrink:0;">
+                    <img src="${view.payment.qrDataUri}" alt="QR Platba" style="width:116px;height:116px;display:block;">
+                    <span style="font-size:10px;font-weight:700;letter-spacing:0.08em;color:#000;margin-top:4px;">QR PLATBA</span>
+                  </div>`
+                : ''
+            }
+          </div>
+        </div>`
+      : `<div class="panel">
+          <h2>Soubor</h2>
+          <table>
+            <tr><td class="dim">Záznam</td><td class="right" title="${h(view.path)}">${h(view.fileName)}</td></tr>
+            <tr><td class="dim">PDF</td><td class="right">${view.hasPdf ? 'na disku' : '<span class="dim">vygeneruje se při otevření</span>'}</td></tr>
+            <tr><td class="dim">ISDOC</td><td class="right">${view.hasIsdoc ? 'na disku' : '<span class="dim">vygeneruje se při otevření</span>'}</td></tr>
+            <tr><td class="dim">Kontrola</td><td class="right">${view.drifted ? badge('overdue') : '<span class="badge good">v pořádku</span>'}</td></tr>
+          </table>
+        </div>`
+  }
 </section>
+
+${
+  view.payment
+    ? `<section class="panel" style="margin-top:16px">
+        <h2>Soubor</h2>
+        <table>
+          <tr><td class="dim">Záznam</td><td class="right" title="${h(view.path)}">${h(view.fileName)}</td></tr>
+          <tr><td class="dim">PDF</td><td class="right">${view.hasPdf ? 'na disku' : '<span class="dim">vygeneruje se při otevření</span>'}</td></tr>
+          <tr><td class="dim">ISDOC</td><td class="right">${view.hasIsdoc ? 'na disku' : '<span class="dim">vygeneruje se při otevření</span>'}</td></tr>
+          <tr><td class="dim">Kontrola</td><td class="right">${view.drifted ? badge('overdue') : '<span class="badge good">v pořádku</span>'}</td></tr>
+        </table>
+      </section>`
+    : ''
+}
 
 <section class="panel" style="margin-top:16px;padding:0">
   <div class="paper"><pre>${h(view.sheet.replace(/\n+$/, ''))}</pre></div>

@@ -140,6 +140,8 @@ export async function invoicePdf(
     docTitle: invoice.number,
     issuerName: profile.issuer.name || profile.issuer.legal_name,
     ...(model.logo ? { logo: model.logo } : {}),
+    ...(model.qrPayment ? { qrPayment: model.qrPayment } : {}),
+    paymentHeader: model.payment.header,
   });
   const result = await htmlToPdf(html, opts);
   return {

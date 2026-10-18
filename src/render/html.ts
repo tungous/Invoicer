@@ -10,9 +10,9 @@
  * hierarchy comes from weight, case and the rules, never from grey.
  */
 
-import type { Glyph, Row } from '../layout/box';
+import { rowText, type Glyph, type Row } from '../layout/box';
 import { A4, type Metrics } from '../layout/metrics';
-import type { SheetLogo, SheetPage } from '../layout/sheet';
+import type { SheetLogo, SheetPage, SheetQrPayment } from '../layout/sheet';
 import type { PrintSettings } from '../core/profile';
 import { ADVANCE_EM, FONT_FAMILY, LINE_HEIGHT_EM, fontFaceCss } from './fonts';
 
@@ -93,6 +93,10 @@ export interface SheetHtmlOptions {
   logo?: SheetLogo;
   /** issuer name rendered beside the brand logo */
   issuerName?: string;
+  /** payment QR code rendered on the right side of the payment section */
+  qrPayment?: SheetQrPayment;
+  /** header text of the payment section to align with */
+  paymentHeader?: string;
 }
 
 export function sheetHtml(
@@ -159,7 +163,30 @@ export function sheetHtml(
         index === 0 && opts.logo
           ? `<div class="brand"><img class="logo" src="${opts.logo.dataUri}" alt=""><span class="brand-name">${escapeHtml(opts.issuerName ?? '')}</span></div>`
           : '';
-      return `<section class="page">\n<div class="frame">\n${brand}\n${lines}\n</div>\n</section>`;
+
+      let qrHtml = '';
+      if (opts.qrPayment) {
+        const payHeaders = opts.paymentHeader ? [opts.paymentHeader] : ['PLATEBNÍ ÚDAJE', 'PAYMENT DETAILS'];
+        const pRow = page.rows.findIndex((r) => {
+          const t = rowText(r);
+          return payHeaders.some((h) => t.includes(h));
+        });
+        if (pRow >= 0) {
+          const widthMm = opts.qrPayment.widthMm ?? 26;
+          const topMm = (pRow * grid.lineMm).toFixed(2);
+          const rightMm = ((opts.print.pad + 1) * grid.cellMm).toFixed(2);
+          qrHtml =
+            `<div class="qr-payment" style="position: absolute; right: ${rightMm}mm; top: ${topMm}mm; ` +
+            `display: flex; flex-direction: column; align-items: center; background: #fff; z-index: 10;">` +
+            `<span style="font-family: '${FONT_FAMILY}', monospace; font-size: ${(grid.fontMm * 0.82).toFixed(2)}mm; ` +
+            `font-weight: 700; letter-spacing: 0.08em; margin-bottom: 1.2mm; color: #000;">QR PLATBA</span>` +
+            `<img src="${opts.qrPayment.dataUri}" style="width: ${widthMm}mm; height: ${widthMm}mm; ` +
+            `object-fit: contain; display: block;" alt="QR Platba">` +
+            `</div>`;
+        }
+      }
+
+      return `<section class="page">\n<div class="frame">\n${brand}\n${qrHtml}\n${lines}\n</div>\n</section>`;
     })
     .join('\n');
 

@@ -141,3 +141,20 @@ describe('sheetHtml with a brand mark', () => {
     expect(firstSection).toContain('class="logo"');
   });
 });
+
+describe('sheetHtml with qrPayment', () => {
+  it('renders the QR payment box on the right of the payment section', () => {
+    const invoice = parseInvoice(DEMO_INVOICE, { vatRegistered: false });
+    const model = toSheetModel(invoice, profile, m);
+    const pages = renderPages(model, m);
+    const html = sheetHtml(pages, m, {
+      print: profile.print,
+      lang: invoice.lang,
+      ...(model.qrPayment ? { qrPayment: model.qrPayment } : {}),
+      paymentHeader: model.payment.header,
+    });
+    expect(html).toContain('class="qr-payment"');
+    expect(html).toContain('QR PLATBA');
+    expect(html).toContain('data:image/svg+xml');
+  });
+});

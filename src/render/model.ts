@@ -11,6 +11,7 @@ import { wrapText } from '../layout/box';
 import type { Metrics } from '../layout/metrics';
 import type { SheetItem, SheetModel } from '../layout/sheet';
 import { logoFor } from './logo';
+import { buildSpaydString, generateQrDataUri } from '../export/spayd';
 
 /** Quantities are shown with a Czech decimal comma, never with grouping. */
 export function formatQty(qty: string, lang: string): string {
@@ -74,11 +75,29 @@ export function toSheetModel(invoice: Invoice, profile: Profile, m: Metrics): Sh
 
   const logo = logoFor(profile);
 
+  let qrPayment: { dataUri: string; widthMm: number } | undefined;
+  if (payment.iban && computed.totalDueMinor > 0n) {
+    const amountStr = (Number(computed.totalDueMinor) / Math.pow(10, decimals)).toFixed(decimals);
+    const spayd = buildSpaydString({
+      iban: payment.iban,
+      amount: amountStr,
+      currency: invoice.currency ?? profile.defaults.currency,
+      variableSymbol: payment.variable_symbol ?? variableSymbol(invoice.number),
+      recipientName: payment.beneficiary,
+      message: `${L.title[invoice.type]} ${invoice.number}`,
+    });
+    qrPayment = {
+      dataUri: generateQrDataUri(spayd),
+      widthMm: 26,
+    };
+  }
+
   return {
     title: L.title[invoice.type],
     // when a logo is used, the wordmark still carries the issuer name so text and print both have it
     wordmark: logo ? (profile.issuer.name || profile.issuer.wordmark) : profile.issuer.wordmark,
     ...(logo ? { logo } : {}),
+    ...(qrPayment ? { qrPayment } : {}),
     meta,
     left: { header: L.from, lines: leftLines },
     right: { header: L.to, lines: rightLines },

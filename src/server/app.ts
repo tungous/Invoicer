@@ -20,8 +20,11 @@ import { parse as parseQuery } from 'node:querystring';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { isoToday, parseIsoDate } from '../core/dates';
 import { dec, decToMinor } from '../core/money';
+import { variableSymbol } from '../core/numbering';
+import { paymentOf } from '../core/profile';
 import { computeTotals } from '../core/totals';
 import { isdocXml } from '../export/isdoc';
+import { buildSpaydString, generateQrDataUri } from '../export/spayd';
 import { dashboard as buildDashboard } from '../invoice/summary';
 import {
   findDocument,
@@ -306,6 +309,23 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     const invoice = document.invoice;
     const format = formatterFor(invoice.currency);
     const totals = computeTotals(invoice.items, store.profile.defaults.decimals);
+    const payment = paymentOf(invoice, store.profile);
+    const vs = payment.variable_symbol ?? invoice.variable_symbol ?? variableSymbol(invoice.number);
+
+    let qrDataUri: string | null = null;
+    if (payment.iban && totals.totalDueMinor > 0n) {
+      const decimals = store.profile.defaults.defaults?.decimals ?? store.profile.defaults.decimals;
+      const amountStr = (Number(totals.totalDueMinor) / Math.pow(10, decimals)).toFixed(decimals);
+      const spayd = buildSpaydString({
+        iban: payment.iban,
+        amount: amountStr,
+        currency: invoice.currency ?? store.profile.defaults.currency,
+        variableSymbol: vs,
+        recipientName: payment.beneficiary,
+        message: `Faktura ${invoice.number}`,
+      });
+      qrDataUri = generateQrDataUri(spayd);
+    }
 
     return html(
       reply,
@@ -319,7 +339,16 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         duzp: invoice.duzp ?? invoice.issued,
         currency: invoice.currency,
         total: format(totals.totalDueMinor),
-        variableSymbol: invoice.variable_symbol ?? '',
+        variableSymbol: vs,
+        payment: {
+          beneficiary: payment.beneficiary,
+          account: payment.account ?? null,
+          iban: payment.iban,
+          bic: payment.bic ?? null,
+          bank: payment.bank ?? null,
+          variableSymbol: vs,
+          qrDataUri,
+        },
         paid: invoice.paid?.date
           ? {
               date: invoice.paid.date,
