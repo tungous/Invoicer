@@ -154,7 +154,7 @@ describe('sheetHtml with qrPayment', () => {
       paymentHeader: model.payment.header,
     });
     expect(html).toContain('class="qr-payment"');
-    expect(html).toContain('QR PLATBA');
+    expect(html).toContain('Qr platba');
     expect(html).toContain('data:image/svg+xml');
   });
 });

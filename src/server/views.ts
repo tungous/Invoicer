@@ -727,8 +727,8 @@ ${
             ${
               view.payment.qrDataUri
                 ? `<div style="display:flex;flex-direction:column;align-items:center;background:#fff;padding:6px;border:1px solid var(--line);flex-shrink:0;">
-                    <img src="${view.payment.qrDataUri}" alt="QR Platba" style="width:116px;height:116px;display:block;">
-                    <span style="font-size:10px;font-weight:700;letter-spacing:0.08em;color:#000;margin-top:4px;">QR PLATBA</span>
+                    <img src="${view.payment.qrDataUri}" alt="Qr platba" style="width:116px;height:116px;display:block;">
+                    <span style="font-size:10px;font-weight:700;letter-spacing:0.04em;color:#000;margin-top:4px;text-transform:none;">Qr platba</span>
                   </div>`
                 : ''
             }
