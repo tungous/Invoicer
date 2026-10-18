@@ -25,16 +25,23 @@ const port = Number(flag(args, '--port') ?? process.env.INVOICER_PORT ?? 3000);
 const host = flag(args, '--host') ?? process.env.INVOICER_HOST ?? '127.0.0.1';
 const writable =
   args.includes('--writable') || ['1', 'true', 'yes'].includes((process.env.INVOICER_WRITABLE ?? '').toLowerCase());
+const password = flag(args, '--password') ?? process.env.INVOICER_PASSWORD;
 
 const store = openStore({
   ...(root ? { root } : {}),
   ...(profilePath ? { profilePath } : {}),
 });
 
-const app = buildApp({ store, ...(writable ? { writable: true } : {}) });
+const app = buildApp({
+  store,
+  ...(writable ? { writable: true } : {}),
+  ...(password ? { password } : {}),
+});
 await app.listen({ port, host });
 process.stdout.write(
   `invoicer: http://${host}:${port}\ninvoicer: data ${store.root}\ninvoicer: profile ${store.profilePath}\n` +
-    `invoicer: mode ${writable ? 'writable — the create form is served' : 'read-only'}\n`,
+    `invoicer: mode ${writable ? 'writable — the create form is served' : 'read-only'}\n` +
+    `invoicer: auth ${password ? 'enabled (password protected)' : 'disabled (open access)'}\n`,
 );
+
 

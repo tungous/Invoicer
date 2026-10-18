@@ -431,3 +431,79 @@ describe('the read-only dashboard', () => {
     expect(post.statusCode).toBe(404);
   });
 });
+
+describe('dashboard password authentication', () => {
+  const PASSWORD = 'test-dashboard-password';
+  let authApp: ReturnType<typeof buildApp>;
+
+  beforeAll(() => {
+    authApp = buildApp({ store, now: NOW, password: PASSWORD });
+  });
+
+  afterAll(async () => {
+    await authApp.close();
+  });
+
+  it('allows access to /health without credentials', async () => {
+    const res = await authApp.inject({ method: 'GET', url: '/health' });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).ok).toBe(true);
+  });
+
+  it('redirects unauthenticated requests to /login', async () => {
+    const res = await authApp.inject({ method: 'GET', url: '/' });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('/login');
+
+    const invRes = await authApp.inject({ method: 'GET', url: '/invoices/2026-0001' });
+    expect(invRes.statusCode).toBe(302);
+    expect(invRes.headers.location).toBe('/login?next=%2Finvoices%2F2026-0001');
+  });
+
+  it('serves the login page on GET /login', async () => {
+    const res = await authApp.inject({ method: 'GET', url: '/login' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('Přihlášení');
+    expect(res.body).toContain('<form method="POST" action="/login">');
+  });
+
+  it('rejects invalid password with 401 and error message', async () => {
+    const res = await authApp.inject({
+      method: 'POST',
+      url: '/login',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams({ password: 'wrong' }).toString(),
+    });
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toContain('Nesprávné heslo');
+  });
+
+  it('accepts correct password, sets session cookie and redirects', async () => {
+    const res = await authApp.inject({
+      method: 'POST',
+      url: '/login',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams({ password: PASSWORD, next: '/invoices' }).toString(),
+    });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('/invoices');
+    expect(res.headers['set-cookie']).toContain('invoicer_session=');
+
+    const cookie = res.headers['set-cookie'] as string;
+    const authedRes = await authApp.inject({
+      method: 'GET',
+      url: '/invoices',
+      headers: { cookie },
+    });
+    expect(authedRes.statusCode).toBe(200);
+    expect(authedRes.body).toContain('Faktury');
+    expect(authedRes.body).toContain('Odhlásit');
+  });
+
+  it('clears session cookie on /logout', async () => {
+    const res = await authApp.inject({ method: 'GET', url: '/logout' });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('/login');
+    expect(res.headers['set-cookie']).toContain('Max-Age=0');
+  });
+});

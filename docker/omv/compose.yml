@@ -42,6 +42,8 @@ services:
       # read-only dashboard a laptop runs — the write routes are not hidden, they
       # do not exist. This is the only line that makes this host a writer.
       INVOICER_WRITABLE: "1"
+      # Master password for the web UI. Leave empty to allow unauthenticated access.
+      INVOICER_PASSWORD: "${INVOICER_PASSWORD:-}"
       # "How late is this invoice" is judged against the clock in the container.
       # Leave it on UTC and an invoice issued today can read as due yesterday.
       TZ: Europe/Prague

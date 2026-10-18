@@ -24,6 +24,7 @@ services:
       INVOICER_PROFILE: /data/profile.yaml
       INVOICER_HOST: 0.0.0.0
       INVOICER_PORT: "3000"
+      INVOICER_PASSWORD: "${INVOICER_PASSWORD:-}"
     ports:
       # Bind to the LAN by default. Set INVOICER_BIND=127.0.0.1 to keep it local
       # and put a reverse proxy in front.

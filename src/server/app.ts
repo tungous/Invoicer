@@ -17,6 +17,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { parse as parseQuery } from 'node:querystring';
+import { timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { isoToday, parseIsoDate } from '../core/dates';
 import { dec, decToMinor } from '../core/money';
@@ -42,11 +43,20 @@ import { invoicePdf } from '../render/pdf';
 import { APP_ROOT, assetRoots, loadAsset } from '../render/logo';
 import { buildDraft, explainWriteFailure, formDefaults, readFormBody } from './form';
 import {
+  COOKIE_NAME,
+  clearSessionCookieHeader,
+  createSessionToken,
+  parseCookies,
+  sessionCookieHeader,
+  verifySessionToken,
+} from './auth';
+import {
   STYLE,
   dashboardPage,
   detailPage,
   formatterFor,
   listPage,
+  loginPage,
   newInvoicePage,
   notFoundPage,
 } from './views';
@@ -61,13 +71,33 @@ export interface AppOptions {
    * surface is what makes pointing the dashboard at the books unremarkable.
    */
   writable?: boolean;
+  /** master password for authentication. If empty or undefined, auth is disabled. */
+  password?: string;
 }
 
 export function buildApp(opts: AppOptions): FastifyInstance {
   const { store } = opts;
   const writable = opts.writable === true;
+  const password = opts.password?.trim();
+  const hasAuth = Boolean(password);
   const mark = store.profile.issuer.wordmark?.trim() || 'invoicer';
   const app = Fastify({ logger: false });
+
+  if (hasAuth) {
+    app.addHook('onRequest', async (req, reply) => {
+      const path = req.url.split('?')[0];
+      if (path === '/health' || path === '/login' || path === '/logout' || path.startsWith('/assets/')) {
+        return;
+      }
+      const cookies = parseCookies(req.headers.cookie);
+      const token = cookies[COOKIE_NAME];
+      if (verifySessionToken(token, password!)) {
+        return;
+      }
+      const next = req.url === '/' ? '' : `?next=${encodeURIComponent(req.url)}`;
+      return reply.redirect(`/login${next}`, 302);
+    });
+  }
 
   /**
    * A form posts urlencoded, the way browsers have always done it, and Fastify
@@ -168,6 +198,42 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     });
   });
 
+  app.get('/login', async (req, reply) => {
+    if (!hasAuth) return reply.redirect('/', 302);
+    const query = req.query as Record<string, string | undefined>;
+    return html(reply, loginPage({ next: query?.next }));
+  });
+
+  app.post('/login', async (req, reply) => {
+    if (!hasAuth) return reply.redirect('/', 302);
+    const body = readFormBody((req.body ?? {}) as Record<string, unknown>);
+    const submittedPassword = body.password ?? '';
+    const nextUrl = body.next && body.next.startsWith('/') ? body.next : '/';
+
+    const a = Buffer.from(submittedPassword);
+    const b = Buffer.from(password!);
+    const match = a.length === b.length && timingSafeEqual(a, b);
+
+    if (!match) {
+      reply.code(401);
+      return html(reply, loginPage({ error: 'Nesprávné heslo', next: body.next }));
+    }
+
+    const token = createSessionToken(password!);
+    reply.header('set-cookie', sessionCookieHeader(token));
+    return reply.redirect(nextUrl, 302);
+  });
+
+  app.get('/logout', async (_req, reply) => {
+    reply.header('set-cookie', clearSessionCookieHeader());
+    return reply.redirect('/login', 302);
+  });
+
+  app.post('/logout', async (_req, reply) => {
+    reply.header('set-cookie', clearSessionCookieHeader());
+    return reply.redirect('/login', 302);
+  });
+
   app.get('/', async (_req, reply) => {
     const data = buildDashboard(store.root, opts.now ? { now: opts.now } : {});
     return html(
@@ -177,6 +243,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         mark,
         root: store.root,
         ...(writable ? { writable: true } : {}),
+        ...(hasAuth ? { authenticated: true } : {}),
       }),
     );
   });
@@ -203,6 +270,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         ...(year !== undefined ? { year } : {}),
         ...(status ? { status } : {}),
         ...(writable ? { writable: true } : {}),
+        ...(hasAuth ? { authenticated: true } : {}),
       }),
     );
   });
@@ -221,6 +289,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         dueDays: store.profile.defaults.due_days,
         values,
         writable: true,
+        ...(hasAuth ? { authenticated: true } : {}),
       }),
     );
   });
@@ -239,6 +308,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
           values,
           errors,
           writable: true,
+          ...(hasAuth ? { authenticated: true } : {}),
         }),
       );
 
@@ -376,6 +446,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         path: found.path,
         fileName: basename(found.path),
         ...(writable ? { writable: true } : {}),
+        ...(hasAuth ? { authenticated: true } : {}),
       }),
     );
   });
