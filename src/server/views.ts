@@ -336,19 +336,24 @@ export interface LayoutOptions {
    * behind it; a read-only one must not advertise a door that answers 404.
    */
   writable?: boolean;
+  authenticated?: boolean;
 }
 
 export function layout(opts: LayoutOptions): string {
-  const nav = [
+  const navItems = [
     { href: '/', label: 'Přehled', key: 'overview' },
     { href: '/invoices', label: 'Faktury', key: 'invoices' },
     ...(opts.writable === true ? [{ href: '/invoices/new', label: 'Nová', key: 'new' }] : []),
-  ]
+  ];
+  let nav = navItems
     .map(
       (item) =>
         `<a href="${item.href}"${item.key === opts.active ? ' class="active"' : ''}>${item.label}</a>`,
     )
     .join('');
+  if (opts.authenticated === true) {
+    nav += `<a href="/logout" style="color:var(--muted);margin-left:16px;" title="Odhlásit se">Odhlásit</a>`;
+  }
   const cleanName = opts.mark.replace(/^[*]\s*/, '').trim();
   return `<!doctype html>
 <html lang="cs">
@@ -428,6 +433,7 @@ export interface DashboardView {
   mark: string;
   root: string;
   writable?: boolean;
+  authenticated?: boolean;
 }
 
 export function dashboardPage(view: DashboardView): string {
@@ -532,6 +538,7 @@ ${issueList(dashboard.issues)}`;
     body,
     footer: `<span>${h(root)}</span><span>${h(dashboard.generatedAt.replace('T', ' ').slice(0, 19))}</span>`,
     ...(view.writable === true ? { writable: true } : {}),
+    ...(view.authenticated === true ? { authenticated: true } : {}),
   });
 }
 
@@ -555,6 +562,7 @@ export interface ListView {
   status?: string;
   years: readonly number[];
   writable?: boolean;
+  authenticated?: boolean;
 }
 
 export function listPage(view: ListView): string {
@@ -598,6 +606,7 @@ ${issueList(view.issues)}`;
     body,
     footer: `<span>${h(view.root)}</span><span>${view.records.length} faktur</span>`,
     ...(view.writable === true ? { writable: true } : {}),
+    ...(view.authenticated === true ? { authenticated: true } : {}),
   });
 }
 
@@ -639,6 +648,7 @@ export interface DetailView {
   /** just the file name, for display; the full path goes in the title */
   fileName: string;
   writable?: boolean;
+  authenticated?: boolean;
 }
 
 export function detailPage(view: DetailView): string {
@@ -771,6 +781,7 @@ ${
     body,
     footer: `<span>${h(view.path)}</span><span>${h(view.client)}</span>`,
     ...(view.writable === true ? { writable: true } : {}),
+    ...(view.authenticated === true ? { authenticated: true } : {}),
   });
 }
 
@@ -806,6 +817,7 @@ export interface NewInvoiceView {
   /** what was wrong with the last submission, in Czech, from the form's own rules */
   errors?: readonly string[];
   writable?: boolean;
+  authenticated?: boolean;
 }
 
 const CURRENCY_CHOICES: readonly (readonly [string, string])[] = [
@@ -1077,5 +1089,74 @@ ${problems}
     body,
     footer: `<span>uloží se do ${h(view.root)}</span><span>číslo bude ${h(view.nextNumber)}</span>`,
     ...(view.writable === true ? { writable: true } : {}),
+    ...(view.authenticated === true ? { authenticated: true } : {}),
   });
+}
+
+export function loginPage(opts: { error?: string; next?: string } = {}): string {
+  const errorBanner = opts.error
+    ? `<div style="background:rgba(248,81,73,0.15);border:1px solid #f85149;color:#ff7b72;padding:10px 14px;border-radius:6px;font-size:13px;margin-bottom:16px;text-align:center;">${h(opts.error)}</div>`
+    : '';
+  const nextInput = opts.next ? `<input type="hidden" name="next" value="${h(opts.next)}">` : '';
+
+  return `<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Přihlášení · Invoicer</title>
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    margin: 0;
+    background: var(--bg);
+  }
+  .login-card {
+    width: 100%;
+    max-width: 360px;
+    padding: 32px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .login-btn {
+    width: 100%;
+    padding: 10px;
+    background: var(--accent);
+    color: #0b0f14;
+    border: none;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    margin-top: 16px;
+    transition: opacity 0.15s;
+  }
+  .login-btn:hover { opacity: 0.9; }
+</style>
+</head>
+<body>
+  <div class="login-card">
+    <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:24px;">
+      <img src="/assets/logo.png" class="nav-logo" alt="" width="24" height="24" onerror="this.style.display='none'">
+      <span style="font-weight:700;font-size:16px;color:var(--fg);">Invoicer</span>
+    </div>
+    <h2 style="font-size:18px;margin:0 0 16px 0;text-align:center;color:var(--fg);font-weight:600;">Přihlášení</h2>
+    ${errorBanner}
+    <form method="POST" action="/login">
+      ${nextInput}
+      <div style="margin-bottom:12px;">
+        <label for="password" style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">Heslo</label>
+        <input type="password" id="password" name="password" required autofocus style="width:100%;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font-size:14px;outline:none;box-sizing:border-box;">
+      </div>
+      <button type="submit" class="login-btn">Přihlásit se</button>
+    </form>
+  </div>
+</body>
+</html>`;
 }
