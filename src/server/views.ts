@@ -1146,7 +1146,6 @@ export function loginPage(opts: { error?: string; next?: string } = {}): string 
       <img src="/assets/logo.png" class="nav-logo" alt="" width="24" height="24" onerror="this.style.display='none'">
       <span style="font-weight:700;font-size:16px;color:var(--fg);">Invoicer</span>
     </div>
-    <h2 style="font-size:18px;margin:0 0 16px 0;text-align:center;color:var(--fg);font-weight:600;">Přihlášení</h2>
     ${errorBanner}
     <form method="POST" action="/login">
       ${nextInput}
