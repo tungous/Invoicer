@@ -173,12 +173,11 @@ export function sheetHtml(
         });
         if (pRow >= 0) {
           const lastRow = page.rows.length - 1;
-          const availableLines = Math.max(5, lastRow - pRow);
-          const labelHeightMm = grid.fontMm * 0.75 + 0.8;
-          const maxTotalHeightMm = (availableLines - 0.5) * grid.lineMm;
+          const labelHeightMm = grid.fontMm * 0.75 + 1.2;
+          const maxTotalHeightMm = Math.max(16, (lastRow - 1.2 - pRow) * grid.lineMm);
           const widthMm = opts.qrPayment.widthMm
             ? Math.min(opts.qrPayment.widthMm, Math.floor(maxTotalHeightMm - labelHeightMm))
-            : Math.min(22, Math.max(15, Math.floor(maxTotalHeightMm - labelHeightMm)));
+            : Math.min(22, Math.max(14, Math.floor(maxTotalHeightMm - labelHeightMm)));
           const topMm = (pRow * grid.lineMm).toFixed(2);
           const rightMm = ((opts.print.pad + 1) * grid.cellMm).toFixed(2);
           qrHtml =
@@ -187,7 +186,7 @@ export function sheetHtml(
             `<img src="${opts.qrPayment.dataUri}" style="width: ${widthMm}mm; height: ${widthMm}mm; ` +
             `object-fit: contain; display: block;" alt="Qr platba">` +
             `<span style="font-family: '${FONT_FAMILY}', monospace; font-size: ${(grid.fontMm * 0.75).toFixed(2)}mm; ` +
-            `font-weight: 700; letter-spacing: 0.05em; margin-top: 0.8mm; color: #000; text-transform: none;">Qr platba</span>` +
+            `line-height: 1; font-weight: 700; letter-spacing: 0.04em; margin-top: 1mm; color: #000; text-transform: none;">Qr platba</span>` +
             `</div>`;
         }
       }
