@@ -102,6 +102,15 @@ describe('the shell', () => {
     expect(response.headers['content-type']).toContain('image/png');
   });
 
+  it('names the tab Invoicer, not the profile wordmark', async () => {
+    const home = await get('/');
+    expect(home.body).toContain('<title>Invoicer</title>');
+
+    const list = await get('/invoices');
+    expect(list.body).toContain('<title>Invoicer · Faktury</title>');
+    expect(list.body).not.toContain('<title>*');
+  });
+
   it('uses the raw black logo as the favicon', async () => {
     const icon = await get('/favicon.ico');
     expect(icon.statusCode).toBe(200);

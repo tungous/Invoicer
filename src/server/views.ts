@@ -16,6 +16,9 @@ import type { RecordSummary } from '../invoice/store';
 import { barChartAscii, barChartSvg, escapeXml as h, type Bar } from './chart';
 import { ITEM_ROWS, MAX_ITEM_ROWS, itemRowsUsed } from './form';
 
+/** The application's name, as it appears in the browser tab. */
+const APP_NAME = 'Invoicer';
+
 /** A money formatter bound to one currency, in the Czech locale. */
 export function formatterFor(currency: string): (minor: bigint) => string {
   return (minor) => formatMinor(minor, currency, { locale: localeFor('cs', currency), decimals: 2 });
@@ -536,7 +539,7 @@ ${charts || '<section class="panel"><h2>Fakturováno po měsících</h2><div cla
 ${issueList(dashboard.issues)}`;
 
   return layout({
-    title: `${mark} · Přehled`,
+    title: APP_NAME,
     active: 'overview',
     mark,
     body,
@@ -604,7 +607,7 @@ ${
 ${issueList(view.issues)}`;
 
   return layout({
-    title: `${view.mark} · Faktury`,
+    title: `${APP_NAME} · Faktury`,
     active: 'invoices',
     mark: view.mark,
     body,
@@ -674,7 +677,7 @@ ${
 ${issueList(view.issues)}`;
 
   return layout({
-    title: `${view.mark} · Klienti`,
+    title: `${APP_NAME} · Klienti`,
     active: 'clients',
     mark: view.mark,
     body,
@@ -854,7 +857,7 @@ ${
 </section>`;
 
   return layout({
-    title: `${view.number} · ${view.mark}`,
+    title: `${APP_NAME} · ${view.number}`,
     active: 'invoices',
     mark: view.mark,
     body,
@@ -874,7 +877,7 @@ export function notFoundPage(
     ? `<p class="dim">Známá čísla: ${known.map((n) => `<a href="/invoices/${h(n)}">${h(n)}</a>`).join(', ')}</p>`
     : '<p class="dim">Zatím nejsou žádné faktury.</p>';
   return layout({
-    title: `404 · ${mark}`,
+    title: `${APP_NAME} · 404`,
     active: 'invoices',
     mark,
     body: `<h1>Faktura ${h(number)} nenalezena</h1>${list}`,
@@ -1188,7 +1191,7 @@ ${problems}
 </script>`;
 
   return layout({
-    title: `${view.mark} · ${editing ? `Upravit ${number}` : 'Nová faktura'}`,
+    title: `${APP_NAME} · ${editing ? `Upravit ${number}` : 'Nová faktura'}`,
     active: editing ? 'invoices' : 'new',
     mark: view.mark,
     body,
@@ -1211,7 +1214,7 @@ export function loginPage(opts: { error?: string; next?: string } = {}): string 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Přihlášení · Invoicer</title>
+<title>Invoicer · Přihlášení</title>
 <link rel="icon" type="image/png" href="/assets/logo.png">
 <link rel="apple-touch-icon" href="/assets/logo.png">
 <link rel="stylesheet" href="/assets/app.css">
