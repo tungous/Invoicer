@@ -265,6 +265,11 @@ describe('escaping', () => {
     expect(response.body).not.toContain('<script>alert(1)</script>');
     expect(response.body).not.toContain('<b>Práce</b>');
     expect(response.body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+
+    const clients = await hostileApp.inject({ method: 'GET', url: '/clients' });
+    expect(clients.statusCode).toBe(200);
+    expect(clients.body).not.toContain('<script>alert(1)</script>');
+    expect(clients.body).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     await hostileApp.close();
   });
 
@@ -414,6 +419,196 @@ describe('creating an invoice (a writable dashboard)', () => {
   });
 });
 
+describe('the client directory', () => {
+  it('lists the clients already in the books', async () => {
+    const response = await get('/clients');
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('Klienti');
+    expect(response.body).toContain('Acme s.r.o.');
+    expect(response.body).toContain('Beta a.s.');
+    expect(response.body).toContain('Cinema City');
+  });
+
+  it('does not advertise a write action when the dashboard is read-only', async () => {
+    const response = await get('/clients');
+    expect(response.body).not.toContain('/invoices/new?client=');
+  });
+});
+
+describe('editing an invoice (a writable dashboard)', () => {
+  let root: string;
+  let editStore: Store;
+  let editApp: ReturnType<typeof buildApp>;
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'invoicer-edit-'));
+    writeFileSync(join(root, 'profile.yaml'), toYaml({ ...DEMO_PROFILE }), 'utf8');
+    editStore = openStore({ root });
+    const write = (spec: {
+      number: string;
+      client: string;
+      price: string;
+      status: string;
+      paid?: { date: string; amount: string; method?: string };
+      description?: string;
+    }) =>
+      writeDocument(
+        editStore,
+        parseInvoice(
+          {
+            type: 'invoice',
+            number: spec.number,
+            issued: '2026-10-05',
+            due: addDays('2026-10-05', 14),
+            client: {
+              name: spec.client,
+              ico: '87654321',
+              address: ['Nádražní 45', '602 00 Brno'],
+            },
+            items: [
+              {
+                description: spec.description ?? 'Konzultace',
+                qty: '2',
+                unit_price: spec.price,
+              },
+            ],
+            status: spec.status,
+            ...(spec.paid
+              ? {
+                  paid: {
+                    date: spec.paid.date,
+                    amount: spec.paid.amount,
+                    ...(spec.paid.method ? { method: spec.paid.method } : {}),
+                  },
+                }
+              : {}),
+          },
+          { vatRegistered: false },
+        ),
+      );
+
+    write({ number: '2026-0001', client: 'Acme s.r.o.', price: '1000', status: 'sent' });
+    write({
+      number: '2026-0002',
+      client: 'Beta a.s.',
+      price: '500',
+      status: 'paid',
+      paid: { date: '2026-10-10', amount: '1000.00', method: 'bank transfer' },
+    });
+    write({
+      number: '2026-0003',
+      client: 'Měsíční s.r.o.',
+      price: '1200',
+      status: 'sent',
+      description: 'Měsíční paušál',
+    });
+
+    editApp = buildApp({ store: editStore, now: NOW, writable: true });
+  });
+
+  afterAll(async () => {
+    await editApp.close();
+  });
+
+  const posted = (number: string, payload: Record<string, string>) =>
+    editApp.inject({
+      method: 'POST',
+      url: `/invoices/${number}/edit`,
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams(payload).toString(),
+    });
+
+  const fields = {
+    issued: '05/10/2026',
+    client_name: 'Acme s.r.o.',
+    client_ico: '87654321',
+    client_address: 'Nádražní 45\n602 00 Brno',
+    item_1_description: 'Konzultace',
+    item_1_qty: '2',
+    item_1_price: '1500',
+  };
+
+  it('offers an edit button on the detail page', async () => {
+    const response = await editApp.inject({ method: 'GET', url: '/invoices/2026-0001' });
+    expect(response.body).toContain('/invoices/2026-0001/edit');
+    expect(response.body).toContain('Upravit');
+  });
+
+  it('opens the form filled with what is on disk', async () => {
+    const response = await editApp.inject({ method: 'GET', url: '/invoices/2026-0001/edit' });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('Upravit fakturu 2026-0001');
+    expect(response.body).toContain('value="Acme s.r.o."');
+    expect(response.body).toContain('value="Konzultace"');
+    expect(response.body).toContain('value="1000"');
+    expect(response.body).toContain('value="05/10/2026"');
+    expect(response.body).toContain('action="/invoices/2026-0001/edit"');
+  });
+
+  it('rewrites the record in place and sends you back to it', async () => {
+    const response = await posted('2026-0001', fields);
+    expect(response.statusCode).toBe(303);
+    expect(response.headers.location).toBe('/invoices/2026-0001');
+
+    const path = join(root, '2026', '2026-0001 - Acme s.r.o..md');
+    const written = parseInvoiceDocument(readFileSync(path, 'utf8'), { vatRegistered: false });
+    expect(written.invoice.number).toBe('2026-0001');
+    expect(written.invoice.status).toBe('sent');
+    expect(written.invoice.items[0]?.unit_price).toBe('1500');
+
+    const page = await editApp.inject({ method: 'GET', url: '/invoices/2026-0001' });
+    expect(page.body).toContain('3 000,00 Kč');
+  });
+
+  it('moves the file when the client is renamed', async () => {
+    const response = await posted('2026-0001', { ...fields, client_name: 'Nový odběratel a.s.' });
+    expect(response.statusCode).toBe(303);
+
+    expect(existsSync(join(root, '2026', '2026-0001 - Acme s.r.o..md'))).toBe(false);
+    expect(existsSync(join(root, '2026', '2026-0001 - Nový odběratel a.s..md'))).toBe(true);
+  });
+
+  it('keeps a paid invoice paid when its content changes', async () => {
+    const response = await posted('2026-0002', {
+      ...fields,
+      client_name: 'Beta a.s.',
+      item_1_price: '800',
+    });
+    expect(response.statusCode).toBe(303);
+
+    const path = join(root, '2026', '2026-0002 - Beta a.s..md');
+    const written = parseInvoiceDocument(readFileSync(path, 'utf8'), { vatRegistered: false });
+    expect(written.invoice.status).toBe('paid');
+    expect(written.invoice.paid?.amount).toBe('1600.00');
+  });
+
+  it('hands the form back, unchanged, when a field is refused', async () => {
+    const response = await posted('2026-0002', { ...fields, client_name: 'Beta a.s.', item_1_price: 'zdarma' });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain('cena musí být číslo');
+    expect(response.body).toContain('value="zdarma"');
+  });
+
+  it('offers prefilled and repeated invoices from the client directory', async () => {
+    const directory = await editApp.inject({ method: 'GET', url: '/clients' });
+    expect(directory.body).toContain('/invoices/new?client=M%C4%9Bs%C3%AD%C4%8Dn%C3%AD%20s.r.o.');
+
+    const prefill = await editApp.inject({
+      method: 'GET',
+      url: `/invoices/new?client=${encodeURIComponent('Měsíční s.r.o.')}`,
+    });
+    expect(prefill.statusCode).toBe(200);
+    expect(prefill.body).toContain('value="Měsíční s.r.o."');
+
+    const repeat = await editApp.inject({
+      method: 'GET',
+      url: `/invoices/new?client=${encodeURIComponent('Měsíční s.r.o.')}&repeat=1`,
+    });
+    expect(repeat.body).toContain('value="Měsíční paušál"');
+    expect(repeat.body).toContain('value="1200"');
+  });
+});
+
 describe('the read-only dashboard', () => {
   it('has no create link, no form and no write route', async () => {
     const list = await get('/invoices');
@@ -426,6 +621,22 @@ describe('the read-only dashboard', () => {
     const post = await app.inject({
       method: 'POST',
       url: '/invoices',
+      payload: { issued: NOW, client_name: 'Nikdo', item_1_price: '1' },
+    });
+    expect(post.statusCode).toBe(404);
+  });
+
+  it('has no edit form and no edit route', async () => {
+    const detail = await get('/invoices/2026-0001');
+    expect(detail.body).not.toContain('/invoices/2026-0001/edit');
+
+    const form = await get('/invoices/2026-0001/edit');
+    expect(form.statusCode).toBe(404);
+    expect(form.body).toContain('pouze pro čtení');
+
+    const post = await app.inject({
+      method: 'POST',
+      url: '/invoices/2026-0001/edit',
       payload: { issued: NOW, client_name: 'Nikdo', item_1_price: '1' },
     });
     expect(post.statusCode).toBe(404);

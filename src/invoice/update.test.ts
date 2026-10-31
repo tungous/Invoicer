@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify as toYaml } from 'yaml';
@@ -6,9 +6,16 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '../core/dates';
 import { DEMO_PROFILE } from '../core/demo';
 import { parseInvoice } from '../core/schema';
-import { parseInvoiceDocument } from '../render/markdown';
-import { findDocument, openStore, writeDocument, type Store } from './store';
-import { recordPayment, setInvoiceStatus } from './update';
+import { checkDocument, parseInvoiceDocument } from '../render/markdown';
+import {
+  findDocument,
+  isdocPathFor,
+  openStore,
+  pdfPathFor,
+  writeDocument,
+  type Store,
+} from './store';
+import { recordPayment, setInvoiceStatus, updateInvoice } from './update';
 
 const NOW = '2026-07-01';
 
@@ -146,5 +153,103 @@ describe('recording a payment', () => {
     const stored = read(store).invoice;
     expect(stored.status).toBe('overdue');
     expect(stored.paid?.date ?? null).toBeNull();
+  });
+});
+
+describe('updating an invoice', () => {
+  const revision = (overrides: Partial<Parameters<typeof updateInvoice>[2]> = {}) => ({
+    issued: '2026-06-12',
+    client: { name: 'Acme s.r.o.', address: [] },
+    items: [{ description: 'Platforma', qty: '1', unit_price: '1500' }],
+    ...overrides,
+  });
+
+  it('rewrites the content in place, keeping the number and lifecycle', () => {
+    const { store, path } = repo();
+    const result = updateInvoice(store, '2026-0007', revision());
+
+    expect(result.number).toBe('2026-0007');
+    expect(result.path).toBe(path);
+    expect(result.renamed).toBe(false);
+    expect(result.status).toBe('draft');
+
+    const stored = read(store).invoice;
+    expect(stored.number).toBe('2026-0007');
+    expect(stored.status).toBe('draft');
+    expect(stored.items).toHaveLength(1);
+    expect(stored.items[0]?.unit_price).toBe('1500');
+  });
+
+  it('regenerates the sheet so the record cannot drift from it', () => {
+    const { store } = repo();
+    updateInvoice(store, '2026-0007', revision());
+    const found = findDocument(store.root, '2026-0007');
+    const text = readFileSync(found?.path ?? '', 'utf8');
+    expect(checkDocument(text, store.profile)).toEqual([]);
+  });
+
+  it('moves the record when the client is renamed, and leaves no old file', () => {
+    const { store, path } = repo();
+    const result = updateInvoice(
+      store,
+      '2026-0007',
+      revision({ client: { name: 'Nový odběratel a.s.', address: [] } }),
+    );
+
+    expect(result.renamed).toBe(true);
+    expect(result.path).not.toBe(path);
+    expect(result.previousPath).toBe(path);
+    expect(existsSync(path)).toBe(false);
+    expect(existsSync(result.path)).toBe(true);
+    expect(findDocument(store.root, '2026-0007')?.path).toBe(result.path);
+    expect(read(store).invoice.client.name).toBe('Nový odběratel a.s.');
+  });
+
+  it('drops cached PDF and ISDOC, because they now describe an older invoice', () => {
+    const { store, path } = repo();
+    const pdf = pdfPathFor(path);
+    const isdoc = isdocPathFor(path);
+    writeFileSync(pdf, 'old pdf', 'utf8');
+    writeFileSync(isdoc, 'old isdoc', 'utf8');
+
+    updateInvoice(store, '2026-0007', revision());
+
+    expect(existsSync(pdf)).toBe(false);
+    expect(existsSync(isdoc)).toBe(false);
+  });
+
+  it('carries a whole-total payment across, following the new total', () => {
+    const { store } = repo();
+    recordPayment(store, { number: '2026-0007', now: NOW });
+
+    const result = updateInvoice(
+      store,
+      '2026-0007',
+      revision({ items: [{ description: 'Platforma', qty: '1', unit_price: '2500' }] }),
+    );
+
+    expect(result.status).toBe('paid');
+    expect(result.paid.amount).toBe('2500.00');
+    expect(read(store).invoice.paid?.amount).toBe('2500.00');
+  });
+
+  it('leaves a partial payment amount alone', () => {
+    const { store } = repo();
+    recordPayment(store, { number: '2026-0007', amount: '1500', now: NOW });
+
+    const result = updateInvoice(
+      store,
+      '2026-0007',
+      revision({ items: [{ description: 'Platforma', qty: '1', unit_price: '2500' }] }),
+    );
+
+    expect(result.paid.amount).toBe('1500.00');
+  });
+
+  it('refuses to move an invoice into another year', () => {
+    const { store } = repo();
+    expect(() => updateInvoice(store, '2026-0007', revision({ issued: '2025-12-31' }))).toThrow(
+      /Rok vystavení/,
+    );
   });
 });

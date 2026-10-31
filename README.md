@@ -77,7 +77,8 @@ npm run list                         # the overview, in the terminal
 npm run list   -- --year 2026 --status paid --json
 npm run status -- 2026-0001 sent
 npm run status -- 2026-0001 paid --paid-on 2026-07-10 --method "bank transfer"
-npm run ui     -- --port 3000        # the dashboard
+npm run ui     -- --port 3000        # the dashboard, read-only
+npm run ui     -- --port 3000 --writable   # …with new/edit/status/delete
 npm run mcp                          # the MCP server on stdio
 npm run typecheck
 ```
@@ -130,10 +131,19 @@ what is outstanding and how late, a per-currency 12-month chart drawn as an SVG
 (and available as text), a breakdown by status and by client, and every invoice
 with its sheet, its PDF, its ISDOC and a drift check.
 
-The process is **strictly read-only**. Drafting and rendering are the tools' job,
-so this can be pointed at the live data folder without any risk of it writing
-something you did not ask for — even a PDF or an ISDOC viewed before one exists is
-generated in memory and written nowhere.
+The process is **read-only by default**. Add `--writable` (or
+`INVOICER_WRITABLE=1`) and the same page also serves the create form, the edit
+button on every invoice, status changes and deletion. The NAS runs it in that
+mode; a laptop pointed at the live folder stays a viewer. Even in writable mode,
+viewing a PDF or an ISDOC that is not on disk renders it in memory and writes
+nothing.
+
+The **Klienti** page is built from the invoices themselves — no second address
+book to keep in sync. It lists each client, how many invoices they have and their
+last one, and offers two shortcuts on a writable dashboard: *Nová* fills in their
+details, and *Zopakovat* also copies the line items and notes from their last
+invoice. A monthly invoice then starts as a review of last month's, not a blank
+form.
 
 Amounts are summed in integer minor units and only formatted at the very edge,
 and **currencies are never added together**: a EUR invoice is reported as EUR.
@@ -197,28 +207,31 @@ with the totals and the payment block on the last page.
 
 ## Serving it on the NAS
 
-The Mac writes invoices; the NAS reads them. `docker/` holds the container, the
-push hook and the systemd timers that keep the clone current and the books backed
-up; `mac/` holds the launchd agent that commits and pushes from the Mac:
+`docker/omv/compose.yml` is the OMV stack and the one writer: the clone is mounted
+read-write, `INVOICER_WRITABLE=1` serves the create/edit/status forms, and the
+`invoicer-publish` timer commits what the dashboard writes and pushes it back to
+the bare repo. `docker/docker-compose.yml` is the same image in its read-only
+form, for a laptop or a viewer host. The container runs as an unprivileged user,
+so "may write" is a property of the one data folder rather than of root.
 
 ```sh
 cd docker
 cp .env.example .env        # INVOICER_DATA_DIR=<the clone on this host>
-docker compose up -d --build
+docker compose up -d --build # read-only variant
 ```
 
-The data repo is mounted **read-only** and the container runs as an unprivileged
-user, so the server has no path to write to the books at all. Full walkthrough —
-hosted repos, cloning, the stack as OMV runs it, the timers, backup, the restore
-drill and troubleshooting — in `docker/README.md`.
+Full walkthrough — hosted repos, cloning, the stack as OMV runs it, the timers,
+backup, the restore drill and troubleshooting — in `docker/README.md`.
 
 ## Not built yet
 
 Deployed and running on the NAS: the dashboard, the sync that follows a push, the
 monthly restic backup, and the Mac-side commit-and-push agent — all four verified,
 including a real restore out of the snapshot. Of the extras, ISDOC export is done;
-dunning letters, recurring retainers and a Pohoda export are still ahead.
+dunning letters, scheduled recurring invoices and a Pohoda export are still ahead.
+The client directory makes a monthly invoice repeatable, but it is still created
+by hand (one click, one review) rather than by a timer.
 
-The dashboard stays read-only on purpose: statuses and payments are changed from
-chat or the CLI, never from a browser, so an exposed page can never rewrite the
-books.
+The dashboard's write routes exist only when it is started with `--writable`; the
+NAS is that one writer, and the data mount is read-write there. Everywhere else the
+same code starts as a viewer.

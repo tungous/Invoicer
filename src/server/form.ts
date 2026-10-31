@@ -13,10 +13,18 @@
  */
 
 import type { Profile } from '../core/profile';
+import type { Invoice } from '../core/schema';
 import type { DraftInput } from '../mcp/tools';
 
 /** Blank rows are legal and skipped; this is just how many the form shows. */
 export const ITEM_ROWS = 6;
+
+/**
+ * A guard against a submission that names a million rows. A real invoice is far
+ * shorter, and the sheet paginates long ones; this is only about not looping
+ * over a number a browser never sent.
+ */
+export const MAX_ITEM_ROWS = 200;
 
 export type FormValues = Record<string, string>;
 
@@ -89,10 +97,77 @@ export type DraftBuild =
   | { ok: true; input: DraftInput }
   | { ok: false; errors: string[] };
 
-/** The submitted fields as a `draftInvoice` input, or the reasons they are not. */
-export function buildDraft(values: FormValues): DraftBuild {
+/** How many item rows are present in a set of form values (1-based). */
+export function itemRowsUsed(values: FormValues): number {
+  let highest = 0;
+  for (const name of Object.keys(values)) {
+    const match = /^item_(\d+)_/.exec(name);
+    if (match) highest = Math.max(highest, Number(match[1]));
+  }
+  return highest;
+}
+
+export interface ClientFields {
+  name: string;
+  ico?: string;
+  dic?: string;
+  address: readonly string[];
+  country?: string;
+  email?: string;
+}
+
+/** A known client's stored details, as the client panel of a form. */
+export function clientFormValues(client: ClientFields): FormValues {
+  return {
+    client_name: client.name,
+    client_ico: client.ico ?? '',
+    client_dic: client.dic ?? '',
+    client_country: client.country ?? '',
+    client_email: client.email ?? '',
+    client_address: client.address.join('\n'),
+  };
+}
+
+/**
+ * An existing record as form values, so editing opens on what is actually on
+ * disk rather than on the profile's defaults. Dates stay ISO here; the template
+ * turns them into the DD/MM/RRRR the inputs show.
+ */
+export function formValuesFromInvoice(invoice: Invoice): FormValues {
+  const values: FormValues = {
+    ...clientFormValues(invoice.client),
+    issued: invoice.issued,
+    due: invoice.due,
+    duzp: invoice.duzp ?? '',
+    currency: invoice.currency,
+    lang: invoice.lang,
+    status: invoice.status,
+    notes: invoice.notes.join('\n'),
+  };
+
+  invoice.items.forEach((item, index) => {
+    const row = index + 1;
+    values[`item_${row}_description`] = item.description;
+    values[`item_${row}_detail`] = item.detail ?? '';
+    values[`item_${row}_qty`] = String(item.qty);
+    values[`item_${row}_unit`] = item.unit ?? '';
+    values[`item_${row}_price`] = String(item.unit_price);
+  });
+
+  return values;
+}
+
+/**
+ * The submitted fields as a `draftInvoice` input, or the reasons they are not.
+ * `rows` lets an edit form carry more line items than the blank form shows.
+ */
+export function buildDraft(values: FormValues, rows = ITEM_ROWS): DraftBuild {
   const errors: string[] = [];
   const get = (name: string) => values[name] ?? '';
+
+  if (rows > MAX_ITEM_ROWS) {
+    errors.push(`Doklad může mít nejvýše ${MAX_ITEM_ROWS} položek.`);
+  }
 
   const name = get('client_name');
   if (!name) errors.push('Chybí název odběratele.');
@@ -112,7 +187,7 @@ export function buildDraft(values: FormValues): DraftBuild {
 
   const items: DraftInput['items'] = [];
   let touched = false;
-  for (let row = 1; row <= ITEM_ROWS; row += 1) {
+  for (let row = 1; row <= Math.min(Math.max(rows, ITEM_ROWS), MAX_ITEM_ROWS); row += 1) {
     const description = get(`item_${row}_description`);
     const typedQty = get(`item_${row}_qty`);
     const price = normalizeAmount(get(`item_${row}_price`));

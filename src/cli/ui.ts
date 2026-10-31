@@ -3,8 +3,9 @@
  * `npm run ui [-- --data DIR] [--profile PATH] [--port 3000] [--host 127.0.0.1] [--writable]`
  *
  * Serves the dashboard. Read-only unless asked otherwise: `--writable` (or
- * `INVOICER_WRITABLE=1`) adds the create routes, and the process announces which
- * mode it is in at startup rather than leaving it to be discovered.
+ * `INVOICER_WRITABLE=1`) adds the create/edit/status/delete routes, and the
+ * process announces which mode it is in at startup rather than leaving it to be
+ * discovered.
  */
 
 import { openStore } from '../invoice/store';
@@ -40,7 +41,7 @@ const app = buildApp({
 await app.listen({ port, host });
 process.stdout.write(
   `invoicer: http://${host}:${port}\ninvoicer: data ${store.root}\ninvoicer: profile ${store.profilePath}\n` +
-    `invoicer: mode ${writable ? 'writable — the create form is served' : 'read-only'}\n` +
+    `invoicer: mode ${writable ? 'writable — the new/edit forms are served' : 'read-only'}\n` +
     `invoicer: auth ${password ? 'enabled (password protected)' : 'disabled (open access)'}\n`,
 );
 

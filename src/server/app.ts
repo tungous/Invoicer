@@ -8,10 +8,10 @@
  * runs the same code as a viewer — the difference is a flag at startup, not a
  * different build.
  *
- * The write routes call `draftInvoice`, the same function the chat tool calls, so
- * the next number is chosen, an existing document is refused rather than
- * overwritten and the sheet is rendered in exactly one place. Viewing a PDF or an
- * ISDOC still writes nothing, writable or not.
+ * The write routes call `draftInvoice` / `updateInvoice`, the same functions the
+ * chat tool and the CLI use, so the next number is chosen, an existing document is
+ * refused rather than overwritten and the sheet is rendered in exactly one place.
+ * Viewing a PDF or an ISDOC still writes nothing, writable or not.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -26,6 +26,7 @@ import { paymentOf } from '../core/profile';
 import { computeTotals } from '../core/totals';
 import { isdocXml } from '../export/isdoc';
 import { buildSpaydString, generateQrDataUri } from '../export/spayd';
+import { clientDirectory, findClient } from '../invoice/clients';
 import { dashboard as buildDashboard } from '../invoice/summary';
 import {
   findDocument,
@@ -36,12 +37,27 @@ import {
   type Store,
 } from '../invoice/store';
 import { draftInvoice } from '../mcp/tools';
-import { deleteInvoice, setInvoiceStatus, STATUSES, type Status } from '../invoice/update';
+import {
+  deleteInvoice,
+  setInvoiceStatus,
+  STATUSES,
+  updateInvoice,
+  type Status,
+} from '../invoice/update';
 import { fontFaceCss } from '../render/fonts';
 import { checkDocument, extractSheet, parseInvoiceDocument } from '../render/markdown';
 import { invoicePdf } from '../render/pdf';
 import { APP_ROOT, assetRoots, loadAsset } from '../render/logo';
-import { buildDraft, explainWriteFailure, formDefaults, readFormBody } from './form';
+import {
+  buildDraft,
+  clientFormValues,
+  explainWriteFailure,
+  formDefaults,
+  formValuesFromInvoice,
+  itemRowsUsed,
+  readFormBody,
+  type FormValues,
+} from './form';
 import {
   COOKIE_NAME,
   clearSessionCookieHeader,
@@ -52,6 +68,7 @@ import {
 } from './auth';
 import {
   STYLE,
+  clientsPage,
   dashboardPage,
   detailPage,
   formatterFor,
@@ -66,9 +83,10 @@ export interface AppOptions {
   /** reference date for the series and the ageing; default today */
   now?: string;
   /**
-   * Serve the create routes. Off by default: a process reading the live folder on
-   * a laptop should not be one request away from writing to it, and the read-only
-   * surface is what makes pointing the dashboard at the books unremarkable.
+   * Serve the write routes (new, edit, status, delete). Off by default: a process
+   * reading the live folder on a laptop should not be one request away from
+   * writing to it, and the read-only surface is what makes pointing the dashboard
+   * at the books unremarkable.
    */
   writable?: boolean;
   /** master password for authentication. If empty or undefined, auth is disabled. */
@@ -144,6 +162,39 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   /** The form as it should open: profile defaults for everything not asked. */
   const blankForm = () => formDefaults(store.profile, opts.now ?? isoToday());
 
+  /**
+   * A create form already filled from the client directory. `repeat` copies the
+   * last invoice's items and notes but not its dates: a new month means a new
+   * issue date, and the form's normal due/DUZP defaults still apply.
+   */
+  const prefilledForm = (clientName?: string, repeat = false): FormValues => {
+    const values = blankForm();
+    if (!clientName) return values;
+
+    const client = findClient(clientDirectory(store.root).clients, clientName);
+    if (!client) return values;
+
+    if (repeat) {
+      try {
+        const last = parseInvoiceDocument(readFileSync(client.lastPath, 'utf8'), {
+          vatRegistered: store.profile.issuer.vat_registered,
+        }).invoice;
+        return {
+          ...formValuesFromInvoice(last),
+          ...clientFormValues(client),
+          issued: opts.now ?? isoToday(),
+          due: '',
+          duzp: '',
+          status: 'draft',
+        };
+      } catch {
+        // The record is unreadable; the client's details are still useful.
+      }
+    }
+
+    return { ...values, ...clientFormValues(client) };
+  };
+
   /** A dashboard without the write routes, answering as if they did not exist. */
   const readonly = (reply: FastifyReply) =>
     reply
@@ -153,6 +204,21 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   const html = (reply: FastifyReply, body: string) =>
     reply.type('text/html; charset=utf-8').send(body);
+
+  /** The edit form, with the record's own number already fixed. */
+  const editFormPage = (number: string, values: FormValues, errors?: readonly string[]) =>
+    newInvoicePage({
+      mark,
+      root: store.root,
+      mode: 'edit',
+      number,
+      nextNumber: number,
+      dueDays: store.profile.defaults.due_days,
+      values,
+      ...(errors && errors.length > 0 ? { errors } : {}),
+      writable: true,
+      ...(hasAuth ? { authenticated: true } : {}),
+    });
 
   app.get('/assets/app.css', async (_req, reply) => {    reply.header('cache-control', 'public, max-age=60').type('text/css; charset=utf-8').send(STYLE);
   });
@@ -275,11 +341,27 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     );
   });
 
+  app.get('/clients', async (_req, reply) => {
+    const { clients, issues } = clientDirectory(store.root);
+    return html(
+      reply,
+      clientsPage({
+        clients,
+        issues,
+        mark,
+        root: store.root,
+        ...(writable ? { writable: true } : {}),
+        ...(hasAuth ? { authenticated: true } : {}),
+      }),
+    );
+  });
+
   /* ------------------------------------------------------------------ writing */
 
-  app.get('/invoices/new', async (_req, reply) => {
+  app.get('/invoices/new', async (req, reply) => {
     if (!writable) return readonly(reply);
-    const values = blankForm();
+    const query = req.query as { client?: string; repeat?: string };
+    const values = prefilledForm(query.client?.trim(), query.repeat === '1');
     return html(
       reply,
       newInvoicePage({
@@ -324,6 +406,53 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     } catch (err) {
       // Reached the store and failed there: a number taken while the form was
       // open, or something the schema minds that the form does not.
+      return again([explainWriteFailure(err)]);
+    }
+  });
+
+  app.get('/invoices/:number/edit', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const { number } = req.params as { number: string };
+    const found = findDocument(store.root, number);
+    if (!found) {
+      const known = recordSummaries(store.root).records.map((r) => r.number);
+      return reply
+        .code(404)
+        .type('text/html; charset=utf-8')
+        .send(notFoundPage(number, known, mark, writable));
+    }
+
+    const { invoice } = parseInvoiceDocument(readFileSync(found.path, 'utf8'), {
+      vatRegistered: store.profile.issuer.vat_registered,
+    });
+    return html(reply, editFormPage(invoice.number, formValuesFromInvoice(invoice)));
+  });
+
+  app.post('/invoices/:number/edit', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const { number } = req.params as { number: string };
+    const found = findDocument(store.root, number);
+    if (!found) {
+      return reply.code(404).type('text/plain; charset=utf-8').send('faktura nenalezena\n');
+    }
+
+    const values = readFormBody((req.body ?? {}) as Record<string, unknown>);
+    const again = (errors: readonly string[]) =>
+      reply
+        .code(400)
+        .type('text/html; charset=utf-8')
+        .send(editFormPage(found.number, values, errors));
+
+    const built = buildDraft(values, itemRowsUsed(values));
+    if (!built.ok) return again(built.errors);
+
+    try {
+      const updated = await serial(() => updateInvoice(store, found.number, built.input));
+      return reply
+        .code(303)
+        .header('location', `/invoices/${encodeURIComponent(updated.number)}`)
+        .send();
+    } catch (err) {
       return again([explainWriteFailure(err)]);
     }
   });
@@ -384,7 +513,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
     let qrDataUri: string | null = null;
     if (payment.iban && totals.totalDueMinor > 0n) {
-      const decimals = store.profile.defaults.defaults?.decimals ?? store.profile.defaults.decimals;
+      const decimals = store.profile.defaults.decimals;
       const amountStr = (Number(totals.totalDueMinor) / Math.pow(10, decimals)).toFixed(decimals);
       const spayd = buildSpaydString({
         iban: payment.iban,

@@ -1,5 +1,13 @@
 # Running it on the NAS
 
+> **Two compose files, one image.** `omv/compose.yml` is the current OMV stack and
+> the single writer: its clone is mounted read-write, `INVOICER_WRITABLE=1` serves
+> the new/edit/status forms, and `invoicer-publish` commits what the dashboard
+> writes and pushes it to the bare repo. The read-only asymmetry described below
+> belongs to `docker-compose.yml` — the same image on a laptop or a viewer host —
+> and to the older Mac-writes workflow, which can still be restored with
+> `sync/git-sync.sh`.
+
 The Mac is where invoices are **written**. The NAS is where they are **read**: it
 serves the dashboard on the LAN and keeps the backup. That asymmetry is built into
 the container rather than left to discipline —

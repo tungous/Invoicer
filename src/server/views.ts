@@ -10,10 +10,11 @@
 
 import { formatDate } from '../core/dates';
 import { dec, decToMinor, formatMinor, localeFor } from '../core/money';
+import type { ClientRecord } from '../invoice/clients';
 import { currencyTotals, type CurrencyTotal, type Dashboard, type Outstanding } from '../invoice/summary';
 import type { RecordSummary } from '../invoice/store';
 import { barChartAscii, barChartSvg, escapeXml as h, type Bar } from './chart';
-import { ITEM_ROWS } from './form';
+import { ITEM_ROWS, MAX_ITEM_ROWS, itemRowsUsed } from './form';
 
 /** A money formatter bound to one currency, in the Czech locale. */
 export function formatterFor(currency: string): (minor: bigint) => string {
@@ -332,7 +333,7 @@ export interface LayoutOptions {
   body: string;
   footer: string;
   /**
-   * Offer the create link. Only a dashboard that was started writable has a form
+   * Offer the write links and forms. Only a dashboard started writable has them
    * behind it; a read-only one must not advertise a door that answers 404.
    */
   writable?: boolean;
@@ -343,6 +344,7 @@ export function layout(opts: LayoutOptions): string {
   const navItems = [
     { href: '/', label: 'Přehled', key: 'overview' },
     { href: '/invoices', label: 'Faktury', key: 'invoices' },
+    { href: '/clients', label: 'Klienti', key: 'clients' },
     ...(opts.writable === true ? [{ href: '/invoices/new', label: 'Nová', key: 'new' }] : []),
   ];
   let nav = navItems
@@ -610,6 +612,76 @@ ${issueList(view.issues)}`;
   });
 }
 
+export interface ClientsView {
+  clients: readonly ClientRecord[];
+  issues: readonly { path: string; message: string }[];
+  mark: string;
+  root: string;
+  writable?: boolean;
+  authenticated?: boolean;
+}
+
+/**
+ * The client directory. Nothing is stored separately: every row is derived from
+ * the invoices, and "Zopakovat" opens the create form with the last invoice's
+ * items already filled in — the monthly invoice becomes a review, not typing.
+ */
+export function clientsPage(view: ClientsView): string {
+  const rows = view.clients
+    .map((client) => {
+      const details = [
+        client.ico ? `IČO ${client.ico}` : '',
+        client.email ? client.email : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const newHref = `/invoices/new?client=${encodeURIComponent(client.name)}`;
+      const repeatHref = `${newHref}&repeat=1`;
+      const actions =
+        view.writable === true
+          ? `<a class="button" href="${h(newHref)}">Nová</a>
+             <a class="button" href="${h(repeatHref)}" title="Nová faktura s položkami z poslední faktury">Zopakovat</a>`
+          : '';
+      return (
+        `<tr><td><strong>${h(client.name)}</strong>` +
+        (details ? `<div class="dim" style="font-size:12px">${h(details)}</div>` : '') +
+        `</td>` +
+        `<td class="dim" style="font-size:12px">${
+          client.address.length > 0 ? client.address.map((line) => h(line)).join('<br>') : '—'
+        }</td>` +
+        `<td class="num">${client.count}</td>` +
+        `<td class="nowrap dim"><a href="/invoices/${h(client.lastNumber)}">${h(formatDate(client.lastIssued, 'cs'))}</a></td>` +
+        `<td class="num">${h(money(client.lastTotal, client.lastCurrency))}</td>` +
+        `<td class="num nowrap">${actions}</td></tr>`
+      );
+    })
+    .join('');
+
+  const body = `
+<h1>Klienti</h1>
+<p class="sub">${view.clients.length} odběratelů z uložených faktur${
+    view.writable === true ? ' · „Zopakovat“ předvyplní položky z poslední faktury' : ''
+  }</p>
+<section class="panel">
+${
+  rows
+    ? `<table><thead><tr><th>Odběratel</th><th>Adresa</th><th class="num">Faktur</th><th>Poslední</th><th class="num">Částka</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+    : '<div class="empty">Zatím žádní odběratelé. Vzniknou první fakturou.</div>'
+}
+</section>
+${issueList(view.issues)}`;
+
+  return layout({
+    title: `${view.mark} · Klienti`,
+    active: 'clients',
+    mark: view.mark,
+    body,
+    footer: `<span>${h(view.root)}</span><span>${view.clients.length} klientů</span>`,
+    ...(view.writable === true ? { writable: true } : {}),
+    ...(view.authenticated === true ? { authenticated: true } : {}),
+  });
+}
+
 export interface DetailPayment {
   beneficiary: string;
   account?: string | null;
@@ -672,6 +744,11 @@ ${
 }
 
 <div class="actions">
+  ${
+    view.writable
+      ? `<a class="button" href="/invoices/${h(view.number)}/edit">Upravit</a>`
+      : ''
+  }
   <a class="button" href="/invoices/${h(view.number)}/pdf">PDF</a>
   <a class="button" href="/invoices/${h(view.number)}/isdoc">ISDOC</a>
   <a class="button" href="/invoices/${h(view.number)}/sheet">List .txt</a>
@@ -808,7 +885,7 @@ export interface NewInvoiceView {
   mark: string;
   /** where the record will be written: shown, so where it lands is never a guess */
   root: string;
-  /** the number the next write will take; shown, never sent, never editable */
+  /** the number the next write will take (or the existing one, when editing) */
   nextNumber: string;
   /** how many days the profile allows before payment is due */
   dueDays: number;
@@ -816,6 +893,12 @@ export interface NewInvoiceView {
   values: Record<string, string>;
   /** what was wrong with the last submission, in Czech, from the form's own rules */
   errors?: readonly string[];
+  /** `edit` rewrites an existing record instead of drafting a new number */
+  mode?: 'new' | 'edit';
+  /** the existing invoice number; required in edit mode */
+  number?: string;
+  /** how many item rows to show; enough for the record being edited */
+  itemRows?: number;
   writable?: boolean;
   authenticated?: boolean;
 }
@@ -851,7 +934,15 @@ export function newInvoicePage(view: NewInvoiceView): string {
       .map(([value, label]) => `<option value="${h(value)}"${chosen(name, value)}>${h(label)}</option>`)
       .join('');
 
-  const itemRows = Array.from({ length: ITEM_ROWS }, (_, index) => index + 1)
+  const editing = view.mode === 'edit';
+  const number = view.number ?? view.nextNumber;
+  const rows = Math.min(
+    MAX_ITEM_ROWS,
+    Math.max(view.itemRows ?? ITEM_ROWS, itemRowsUsed(view.values) + 2),
+  );
+  const action = editing ? `/invoices/${encodeURIComponent(number)}/edit` : '/invoices';
+
+  const itemRows = Array.from({ length: rows }, (_, index) => index + 1)
     .map(
       (row) => `<tr>
       <td><input name="item_${row}_description" value="${v(`item_${row}_description`)}" aria-label="Popis, řádek ${row}"></td>
@@ -876,13 +967,18 @@ export function newInvoicePage(view: NewInvoiceView): string {
     return val;
   };
 
+  const heading = editing ? `Upravit fakturu ${h(number)}` : 'Nová faktura';
+  const subtitle = editing
+    ? `Číslo <span class="amount">${h(number)}</span> zůstává. Uložením se přepíše záznam i vygenerovaný list; staré PDF a ISDOC se zneplatní. Rok vystavení zůstává stejný.`
+    : `Číslo přidělí systém při uložení — <span class="amount">${h(view.nextNumber)}</span>. Uložením vznikne záznam; číslo se pak už nedá vrátit.`;
+
   const body = `
-<h1>Nová faktura</h1>
-<p class="sub">Číslo přidělí systém při uložení — <span class="amount">${h(view.nextNumber)}</span>. Uložením vznikne záznam; číslo se pak už nedá vrátit.</p>
+<h1>${heading}</h1>
+<p class="sub">${subtitle}</p>
 
 ${problems}
 
-<form method="post" action="/invoices">
+<form method="post" action="${action}">
   <section class="panel">
     <h2>Doklad</h2>
     <div class="grid cols-4">
@@ -896,17 +992,24 @@ ${problems}
         <select id="currency" name="currency">${choices('currency', CURRENCY_CHOICES)}</select></div>
       <div class="field"><label for="lang">Jazyk</label>
         <select id="lang" name="lang">${choices('lang', LANG_CHOICES)}</select></div>
-      <div class="field"><label for="status">Stav</label>
+      ${
+        editing
+          ? ''
+          : `<div class="field"><label for="status">Stav</label>
         <select id="status" name="status">${choices(
           'status',
           CREATABLE_STATUSES.map((status) => [status, STATUS_CS[status] ?? status] as const),
-        )}</select></div>
+        )}</select></div>`
+      }
     </div>
-    <p class="hint">Splatnost a DUZP klidně nechte prázdné: doplní se z profilu — splatnost ${view.dueDays} dní po vystavení, DUZP stejné jako vystavení.</p>
+    <p class="hint">Splatnost a DUZP klidně nechte prázdné: doplní se z profilu — splatnost ${view.dueDays} dní po vystavení, DUZP stejné jako vystavení.${
+      editing ? ' Stav a platbu měňte na detailu faktury.' : ''
+    }</p>
   </section>
 
   <section class="panel">
     <h2>Odběratel</h2>
+    ${editing ? '' : '<p class="hint" style="margin:0 0 12px">Už známého odběratele najdete v <a href="/clients">seznamu klientů</a>.</p>'}
     <div class="grid cols-2">
       <div class="field"><label for="client_name">Název <span class="required">*</span></label>
         <input id="client_name" name="client_name" value="${v('client_name')}"></div>
@@ -939,8 +1042,8 @@ ${problems}
   </section>
 
   <div class="actions">
-    <button class="primary" type="submit">Uložit doklad</button>
-    <a class="button" href="/invoices">Zrušit</a>
+    <button class="primary" type="submit">${editing ? 'Uložit změny' : 'Uložit doklad'}</button>
+    <a class="button" href="${editing ? `/invoices/${encodeURIComponent(number)}` : '/invoices'}">Zrušit</a>
   </div>
 </form>
 <script>
@@ -1083,11 +1186,13 @@ ${problems}
 </script>`;
 
   return layout({
-    title: `${view.mark} · Nová faktura`,
-    active: 'new',
+    title: `${view.mark} · ${editing ? `Upravit ${number}` : 'Nová faktura'}`,
+    active: editing ? 'invoices' : 'new',
     mark: view.mark,
     body,
-    footer: `<span>uloží se do ${h(view.root)}</span><span>číslo bude ${h(view.nextNumber)}</span>`,
+    footer: editing
+      ? `<span>${h(view.root)}</span><span>${h(number)}</span>`
+      : `<span>uloží se do ${h(view.root)}</span><span>číslo bude ${h(view.nextNumber)}</span>`,
     ...(view.writable === true ? { writable: true } : {}),
     ...(view.authenticated === true ? { authenticated: true } : {}),
   });

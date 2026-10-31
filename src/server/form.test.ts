@@ -4,8 +4,17 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { DEMO_PROFILE } from '../core/demo';
-import { buildDraft, explainWriteFailure, formDefaults, normalizeAmount, readFormBody } from './form';
+import { DEMO_INVOICE, DEMO_PROFILE } from '../core/demo';
+import { parseInvoice } from '../core/schema';
+import {
+  buildDraft,
+  explainWriteFailure,
+  formDefaults,
+  formValuesFromInvoice,
+  itemRowsUsed,
+  normalizeAmount,
+  readFormBody,
+} from './form';
 
 const base = {
   issued: '2026-10-18',
@@ -182,6 +191,49 @@ describe('buildDraft', () => {
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     expect(built.input.lang).toBeUndefined();
+  });
+});
+
+describe('editing values', () => {
+  it('counts the item rows present in a submission', () => {
+    expect(itemRowsUsed({})).toBe(0);
+    expect(itemRowsUsed({ item_1_price: '1', item_8_price: '2' })).toBe(8);
+  });
+
+  it('reads a long invoice beyond the blank form rows', () => {
+    const built = buildDraft(
+      {
+        ...base,
+        item_8_description: 'Poslední řádek',
+        item_8_price: '10',
+      },
+      8,
+    );
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.input.items).toHaveLength(2);
+    expect(built.input.items[1]?.description).toBe('Poslední řádek');
+  });
+
+  it('refuses an absurd row count instead of looping over it', () => {
+    const built = buildDraft({ ...base, item_999999_description: 'x' }, 999999);
+    expect(built.ok).toBe(false);
+    if (built.ok) return;
+    expect(built.errors[0]).toContain('nejvýše 200 položek');
+  });
+
+  it('turns a record back into form values without losing anything', () => {
+    const invoice = parseInvoice({ ...DEMO_INVOICE });
+    const values = formValuesFromInvoice(invoice);
+
+    expect(values.issued).toBe(invoice.issued);
+    expect(values.client_name).toBe('Acme s.r.o.');
+    expect(values.client_address).toBe('Nádražní 45\n602 00 Brno');
+    expect(values.item_1_description).toBe('Platforma - tým');
+    expect(values.item_1_detail).toContain('112 licencí');
+    expect(values.item_1_qty).toBe('112');
+    expect(values.item_1_price).toBe('380');
+    expect(itemRowsUsed(values)).toBe(invoice.items.length);
   });
 });
 

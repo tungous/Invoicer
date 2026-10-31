@@ -80,7 +80,12 @@ generated document against the official schema.
   Use `write: false` to preview, or a throwaway `--data` directory from the CLI.
 - **Do not hand-edit the generated sheet** in the `.md`. The body is a projection
   of the front matter; `render_invoice` fails the drift check if they disagree.
-  Fix the front matter and re-render.
+  Fix the front matter and re-render. On a writable dashboard, the invoice's
+  **Upravit** button does exactly that: it rewrites the front matter, regenerates
+  the sheet with the same number, and drops the now-stale PDF and ISDOC.
+- A corrected invoice keeps its number. The dashboard also derives a **Klienti**
+  list from the invoices; **Zopakovat** there is the fast path for a monthly
+  client, copying the last invoice's items instead of retyping them.
 - **No VAT anywhere.** `vat_rate` and `dic` are rejected while the issuer is not
   registered. The sheet ends with "Nejsem plátce DPH." Single `Celkem` row.
 - Amounts and quantities are **strings** (`"380"`, `"112"`), not floats. Czech
@@ -119,6 +124,7 @@ npm run list   -- --year 2026 --status paid --json
 npm run status -- 2026-0001 sent
 npm run status -- 2026-0001 paid --paid-on 2026-07-10 --method "bank transfer"
 npm run ui                        # the dashboard, read-only, on http://127.0.0.1:3000
+npm run ui -- --writable          # …with the new/edit/status/delete forms
 npm run mcp                       # the MCP server on stdio
 ```
 
