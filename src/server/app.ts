@@ -104,7 +104,13 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   if (hasAuth) {
     app.addHook('onRequest', async (req, reply) => {
       const path = req.url.split('?')[0];
-      if (path === '/health' || path === '/login' || path === '/logout' || path.startsWith('/assets/')) {
+      if (
+        path === '/health' ||
+        path === '/login' ||
+        path === '/logout' ||
+        path === '/favicon.ico' ||
+        path.startsWith('/assets/')
+      ) {
         return;
       }
       const cookies = parseCookies(req.headers.cookie);
@@ -251,6 +257,17 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!logoBuffer) return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
     return reply
       .header('cache-control', 'public, max-age=3600')
+      .type(logoMime)
+      .send(logoBuffer);
+  });
+
+  // Browsers ask for /favicon.ico even when a <link rel="icon"> is present.
+  // Serve the same raw logo there, so the tab icon is the black original rather
+  // than the inverted one the dark navigation uses.
+  app.get('/favicon.ico', async (_req, reply) => {
+    if (!logoBuffer) return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
+    return reply
+      .header('cache-control', 'public, max-age=86400')
       .type(logoMime)
       .send(logoBuffer);
   });

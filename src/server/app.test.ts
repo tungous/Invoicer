@@ -102,6 +102,16 @@ describe('the shell', () => {
     expect(response.headers['content-type']).toContain('image/png');
   });
 
+  it('uses the raw black logo as the favicon', async () => {
+    const icon = await get('/favicon.ico');
+    expect(icon.statusCode).toBe(200);
+    expect(icon.headers['content-type']).toContain('image/png');
+    expect(icon.rawPayload.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+
+    const page = await get('/invoices');
+    expect(page.body).toContain('<link rel="icon" type="image/png" href="/assets/logo.png">');
+  });
+
   it('answers a health check with the repo it is reading', async () => {
     const response = await get('/health');
     expect(response.statusCode).toBe(200);
@@ -655,10 +665,14 @@ describe('dashboard password authentication', () => {
     await authApp.close();
   });
 
-  it('allows access to /health without credentials', async () => {
+  it('allows access to /health and the favicon without credentials', async () => {
     const res = await authApp.inject({ method: 'GET', url: '/health' });
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.body).ok).toBe(true);
+
+    const icon = await authApp.inject({ method: 'GET', url: '/favicon.ico' });
+    expect(icon.statusCode).toBe(200);
+    expect(icon.headers['content-type']).toContain('image/png');
   });
 
   it('redirects unauthenticated requests to /login', async () => {
@@ -676,6 +690,7 @@ describe('dashboard password authentication', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('Přihlášení');
     expect(res.body).toContain('<form method="POST" action="/login">');
+    expect(res.body).toContain('rel="icon" type="image/png" href="/assets/logo.png"');
   });
 
   it('rejects invalid password with 401 and error message', async () => {
