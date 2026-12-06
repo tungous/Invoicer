@@ -108,12 +108,14 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 a { color: var(--fg); text-decoration: none; transition: color 0.15s ease; }
+a, button, select { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+input, textarea { -webkit-tap-highlight-color: transparent; }
 a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,0.35); }
 .wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 20px 28px 80px; }
 .dim { color: var(--dim); }
 .faint { color: var(--faint); }
 .amount { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mono { font-family: var(--mono); }
+.mono { font-family: var(--mono); white-space: nowrap; }
 .right { text-align: right; }
 .nowrap { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
@@ -170,18 +172,52 @@ header.topbar {
   font-size: 13.5px; font-weight: 500; color: var(--dim);
 }
 .topbar-title strong { color: var(--fg); font-weight: 600; }
+.topbar-logo { display: none; height: 18px; width: 18px; object-fit: contain; filter: invert(1); }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
 .mobile-nav { display: none; }
+.table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.payment-flex { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.delete-form { margin-left: auto; display: inline-flex; }
 
 @media (max-width: 760px) {
   aside.rail { display: none; }
-  header.topbar { padding: 12px 16px; height: auto; flex-wrap: wrap; }
-  .wrap { padding: 16px 16px 64px; }
+  header.topbar { padding: 12px 14px; height: auto; flex-wrap: wrap; }
+  .topbar-logo { display: inline-block; }
+  .wrap { padding: 14px 14px 64px; }
+  .panel { padding: 15px 14px; }
   .mobile-nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; width: 100%; padding-top: 6px; }
   .mobile-nav a {
-    padding: 5px 11px; border-radius: 9999px; font-size: 12.5px; font-weight: 500; color: var(--dim);
+    padding: 6px 12px; border-radius: 9999px; font-size: 13px; font-weight: 500; color: var(--dim);
+    min-height: 36px; display: inline-flex; align-items: center;
   }
   .mobile-nav a.active { color: var(--fg); background: #242428; border: 1px solid var(--line); }
+  .payment-flex { flex-direction: column; align-items: stretch; }
+  .payment-flex .qr-card { align-self: center; }
+  .delete-form { margin-left: 0; }
+  .actions { gap: 8px; }
+  .button, .seg-item { min-height: 38px; }
+  form input, form select, form textarea, .status-form select { font-size: 16px; }
+  .datepicker-popup { max-width: calc(100vw - 28px); }
+  form table.items thead { display: none; }
+  form table.items, form table.items tbody { display: block; width: 100%; }
+  form table.items tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  form table.items tr:last-child { border-bottom: 0; padding-bottom: 0; }
+  form table.items td { display: block; padding: 0; text-align: left; }
+  form table.items td:nth-child(1),
+  form table.items td:nth-child(2) { grid-column: 1 / -1; }
+  form table.items td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    color: var(--faint);
+    margin-bottom: 3px;
+  }
 }
 
 h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; margin: 0 0 4px; }
@@ -316,23 +352,17 @@ pre.ascii b { color: var(--fg); font-weight: 500; }
   margin: 0 0 0 4px;
 }
 .status-form select {
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
   width: auto;
-  background-color: var(--inset);
+  background: var(--inset);
   color: var(--fg);
   border: 1px solid var(--line-strong);
-  padding: 6px 28px 6px 11px;
+  padding: 6px 10px;
   font: inherit;
   font-size: 13px;
   line-height: 1.4;
   border-radius: 8px;
   cursor: pointer;
   box-sizing: border-box;
-  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"><path fill="%23a1a1aa" d="M0 0l5 6 5-6z"/></svg>');
-  background-repeat: no-repeat;
-  background-position: right 9px center;
 }
 .status-form select:focus { outline: 0; border-color: rgba(255, 255, 255, 0.3); }
 footer { margin-top: 38px; padding-top: 14px; border-top: 1px solid var(--line);
@@ -345,14 +375,6 @@ form input, form select, form textarea {
   width: 100%; background: var(--inset); color: var(--fg); font: inherit; font-size: 13.5px;
   border: 1px solid var(--line); padding: 8px 11px; border-radius: 8px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-form select {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 30px;
-  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"><path fill="%23a1a1aa" d="M0 0l5 6 5-6z"/></svg>');
-  background-repeat: no-repeat;
-  background-position: right 10px center;
 }
 form input:focus, form select:focus, form textarea:focus {
   outline: 0; border-color: rgba(255, 255, 255, 0.28); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08);
@@ -530,6 +552,7 @@ export function layout(opts: LayoutOptions): string {
   <div class="main">
     <header class="topbar">
       <div class="topbar-title">
+        <img src="/assets/logo.png" class="topbar-logo" alt="" width="18" height="18" onerror="this.style.display='none'">
         <strong>${APP_NAME}</strong>
         <span class="faint">/</span>
         <span>${h(activeLabel)}</span>
@@ -761,13 +784,13 @@ ${charts || '<section class="panel"><h2>Fakturováno po měsících</h2><div cla
 <section class="grid cols-2">
   <div class="panel">
     <h2>Podle stavu</h2>
-    <table><thead><tr><th>Stav</th><th class="num">Počet</th><th class="num">Částka</th></tr></thead>
-    <tbody>${statusRows || '<tr><td colspan="3" class="empty">—</td></tr>'}</tbody></table>
+    <div class="table-wrap"><table><thead><tr><th>Stav</th><th class="num">Počet</th><th class="num">Částka</th></tr></thead>
+    <tbody>${statusRows || '<tr><td colspan="3" class="empty">—</td></tr>'}</tbody></table></div>
   </div>
   <div class="panel">
     <h2>Největší odběratelé</h2>
-    <table><thead><tr><th>Odběratel</th><th class="num">Faktur</th><th class="num">Částka</th></tr></thead>
-    <tbody>${clientRows || '<tr><td colspan="3" class="empty">—</td></tr>'}</tbody></table>
+    <div class="table-wrap"><table><thead><tr><th>Odběratel</th><th class="num">Faktur</th><th class="num">Částka</th></tr></thead>
+    <tbody>${clientRows || '<tr><td colspan="3" class="empty">—</td></tr>'}</tbody></table></div>
   </div>
 </section>
 
@@ -775,8 +798,8 @@ ${charts || '<section class="panel"><h2>Fakturováno po měsících</h2><div cla
   <h2>Nezaplaceno</h2>
   ${
     outstandingRows
-      ? `<table><thead><tr><th>Faktura</th><th>Odběratel</th><th>Splatnost</th><th class="num">Částka</th><th class="num">Po splatnosti</th></tr></thead>
-         <tbody>${outstandingRows}</tbody></table>`
+      ? `<div class="table-wrap"><table><thead><tr><th>Faktura</th><th>Odběratel</th><th>Splatnost</th><th class="num">Částka</th><th class="num">Po splatnosti</th></tr></thead>
+         <tbody>${outstandingRows}</tbody></table></div>`
       : '<div class="empty">Nic nevisí.</div>'
   }
 </section>
@@ -785,8 +808,8 @@ ${charts || '<section class="panel"><h2>Fakturováno po měsících</h2><div cla
   <h2>Poslední faktury</h2>
   ${
     recentRows
-      ? `<table><thead><tr><th>Faktura</th><th>Vystaveno</th><th>Odběratel</th><th class="num">Částka</th><th class="num">Stav</th></tr></thead>
-         <tbody>${recentRows}</tbody></table>`
+      ? `<div class="table-wrap"><table><thead><tr><th>Faktura</th><th>Vystaveno</th><th>Odběratel</th><th class="num">Částka</th><th class="num">Stav</th></tr></thead>
+         <tbody>${recentRows}</tbody></table></div>`
       : '<div class="empty">Zatím nic.</div>'
   }
 </section>
@@ -855,7 +878,7 @@ export function listPage(view: ListView): string {
 <section class="panel">
 ${
   rows
-    ? `<table><thead><tr><th>Číslo</th><th>Vystaveno</th><th>Splatnost</th><th>Odběratel</th><th class="num">Částka</th><th class="num">Stav</th></tr></thead><tbody>${rows}</tbody></table>`
+    ? `<div class="table-wrap"><table><thead><tr><th>Číslo</th><th>Vystaveno</th><th>Splatnost</th><th>Odběratel</th><th class="num">Částka</th><th class="num">Stav</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : '<div class="empty">Žádné faktury.</div>'
 }
 </section>
@@ -925,7 +948,7 @@ export function clientsPage(view: ClientsView): string {
 <section class="panel">
 ${
   rows
-    ? `<table><thead><tr><th>Odběratel</th><th>Adresa</th><th class="num">Faktur</th><th>Poslední</th><th class="num">Částka</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+    ? `<div class="table-wrap"><table><thead><tr><th>Odběratel</th><th>Adresa</th><th class="num">Faktur</th><th>Poslední</th><th class="num">Částka</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
     : '<div class="empty">Zatím žádní odběratelé. Vzniknou první fakturou.</div>'
 }
 </section>
@@ -1025,7 +1048,7 @@ ${
           </select>
           <button class="button" type="submit">Změnit stav</button>
         </form>
-        <form method="post" action="/invoices/${h(view.number)}/delete" onsubmit="return confirm('Opravdu smazat fakturu ${h(view.number)}? Tato akce je nevratná.');" style="margin-left:auto;display:inline-flex;">
+        <form method="post" action="/invoices/${h(view.number)}/delete" class="delete-form" onsubmit="return confirm('Opravdu smazat fakturu ${h(view.number)}? Tato akce je nevratná.');">
           <button class="button button-bad" type="submit">Smazat fakturu</button>
         </form>`
       : ''
@@ -1034,10 +1057,10 @@ ${
 
 <section class="panel">
   <h2>Položky</h2>
-  <table><thead><tr><th>Popis</th><th class="num">Množství</th><th class="num">Cena</th><th class="num">Částka</th></tr></thead>
+  <div class="table-wrap"><table><thead><tr><th>Popis</th><th class="num">Množství</th><th class="num">Cena</th><th class="num">Částka</th></tr></thead>
   <tbody>${itemRows}</tbody>
   <tfoot><tr><td colspan="3" class="right dim">Celkem</td><td class="num">${h(view.total)}</td></tr></tfoot>
-  </table>
+  </table></div>
 </section>
 
 <section class="grid cols-2" style="margin-top:16px">
@@ -1063,7 +1086,7 @@ ${
     view.payment
       ? `<div class="panel">
           <h2>Platba</h2>
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;">
+          <div class="payment-flex">
             <table style="flex:1;">
               <tr><td class="dim">Příjemce</td><td class="right">${h(view.payment.beneficiary)}</td></tr>
               ${view.payment.account ? `<tr><td class="dim">Účet</td><td class="right">${h(view.payment.account)}</td></tr>` : ''}
@@ -1073,7 +1096,7 @@ ${
             </table>
             ${
               view.payment.qrDataUri
-                ? `<div style="display:flex;flex-direction:column;align-items:center;background:#fff;padding:8px;border-radius:8px;border:1px solid var(--line);flex-shrink:0;">
+                ? `<div class="qr-card" style="display:flex;flex-direction:column;align-items:center;background:#fff;padding:8px;border-radius:8px;border:1px solid var(--line);flex-shrink:0;">
                     <img src="${view.payment.qrDataUri}" alt="Qr platba" style="width:116px;height:116px;display:block;">
                     <span style="font-size:10px;font-weight:700;letter-spacing:0.04em;color:#000;margin-top:4px;text-transform:none;">Qr platba</span>
                   </div>`
@@ -1205,11 +1228,11 @@ export function newInvoicePage(view: NewInvoiceView): string {
   const itemRows = Array.from({ length: rows }, (_, index) => index + 1)
     .map(
       (row) => `<tr>
-      <td><input name="item_${row}_description" value="${v(`item_${row}_description`)}" aria-label="Popis, řádek ${row}"></td>
-      <td><input name="item_${row}_detail" value="${v(`item_${row}_detail`)}" aria-label="Detail, řádek ${row}"></td>
-      <td class="num"><input name="item_${row}_qty" value="${v(`item_${row}_qty`)}" inputmode="decimal" aria-label="Množství, řádek ${row}"></td>
-      <td><input name="item_${row}_unit" value="${v(`item_${row}_unit`)}" aria-label="Jednotka, řádek ${row}"></td>
-      <td class="num"><input name="item_${row}_price" value="${v(`item_${row}_price`)}" inputmode="decimal" aria-label="Cena za jednotku, řádek ${row}"></td>
+      <td data-label="Popis"><input name="item_${row}_description" value="${v(`item_${row}_description`)}" aria-label="Popis, řádek ${row}"></td>
+      <td data-label="Detail / období"><input name="item_${row}_detail" value="${v(`item_${row}_detail`)}" aria-label="Detail, řádek ${row}"></td>
+      <td data-label="Množství" class="num"><input name="item_${row}_qty" value="${v(`item_${row}_qty`)}" inputmode="decimal" aria-label="Množství, řádek ${row}"></td>
+      <td data-label="Jednotka"><input name="item_${row}_unit" value="${v(`item_${row}_unit`)}" aria-label="Jednotka, řádek ${row}"></td>
+      <td data-label="Cena / ks" class="num"><input name="item_${row}_price" value="${v(`item_${row}_price`)}" inputmode="decimal" aria-label="Cena za jednotku, řádek ${row}"></td>
     </tr>`,
     )
     .join('');
