@@ -29,7 +29,8 @@ export const MAX_ITEM_ROWS = 200;
 export type FormValues = Record<string, string>;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const AMOUNT = /^\d+(\.\d+)?$/;
+const QTY_AMOUNT = /^\d+(\.\d+)?$/;
+const PRICE_AMOUNT = /^-?\d+(\.\d+)?$/;
 
 /** Flatten a parsed form body: every field trimmed, first value wins. */
 export function readFormBody(body: Record<string, unknown>): FormValues {
@@ -206,12 +207,12 @@ export function buildDraft(values: FormValues, rows = ITEM_ROWS): DraftBuild {
       errors.push(`Položka ${row}: chybí cena za jednotku.`);
       continue;
     }
-    if (!AMOUNT.test(price)) {
+    if (!PRICE_AMOUNT.test(price)) {
       errors.push(`Položka ${row}: cena musí být číslo, například 1500 nebo 1500,50.`);
       continue;
     }
     const qty = typedQty ? normalizeAmount(typedQty) : '1';
-    if (!AMOUNT.test(qty)) {
+    if (!QTY_AMOUNT.test(qty)) {
       errors.push(`Položka ${row}: množství musí být číslo.`);
       continue;
     }

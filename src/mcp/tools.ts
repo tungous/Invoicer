@@ -90,7 +90,8 @@ export function draftInvoice(store: Store, input: DraftInput): DraftResult {
   const year = parseIsoDate(issued).y;
   const number = input.number ?? nextNumberFor(store.root, year, profile.numbering.pad);
 
-  const invoice = parseInvoice(
+  const status = input.status ?? 'draft';
+  const draft = parseInvoice(
     {
       type: input.type ?? 'invoice',
       number,
@@ -103,13 +104,23 @@ export function draftInvoice(store: Store, input: DraftInput): DraftResult {
       client: input.client,
       items: input.items,
       ...(input.payment ? { payment: input.payment } : {}),
-      status: input.status ?? 'draft',
+      status,
       notes: input.notes ?? [],
     },
     { vatRegistered: profile.issuer.vat_registered },
   );
 
-  const totals = invoiceTotals(invoice);
+  const totals = invoiceTotals(draft);
+  const invoice =
+    status === 'paid'
+      ? parseInvoice(
+          {
+            ...draft,
+            paid: { date: issued, amount: totals.total, method: null },
+          },
+          { vatRegistered: profile.issuer.vat_registered },
+        )
+      : draft;
   const pages = renderSheetPages(invoice, profile);
   const shouldWrite = input.write !== false;
 

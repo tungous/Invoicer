@@ -735,6 +735,17 @@ describe('dashboard password authentication', () => {
     expect(authedRes.body).toContain('Odhlásit');
   });
 
+  it('blocks protocol-relative open redirects on /login', async () => {
+    const res = await authApp.inject({
+      method: 'POST',
+      url: '/login',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams({ password: PASSWORD, next: '//evil.example/phish' }).toString(),
+    });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('/');
+  });
+
   it('clears session cookie on /logout', async () => {
     const res = await authApp.inject({ method: 'GET', url: '/logout' });
     expect(res.statusCode).toBe(302);

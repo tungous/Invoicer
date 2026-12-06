@@ -163,7 +163,40 @@ export function readDocumentAt(path: string, profile: Profile): InvoiceDocument 
 }
 
 export function findDocument(root: string, number: string): StoredDocument | undefined {
-  const wanted = parseNumber(number)?.raw ?? number;
+  const parsedWanted = parseNumber(number);
+  const wanted = parsedWanted?.raw ?? number;
+  if (parsedWanted) {
+    const dir = yearDir(root, parsedWanted.year);
+    if (existsSync(dir)) {
+      const files = readdirSync(dir)
+        .filter((f) => f.endsWith('.md'))
+        .sort((a, b) => {
+          const aMatch = a.startsWith(`${wanted} - `) || a === `${wanted}.md` ? 0 : 1;
+          const bMatch = b.startsWith(`${wanted} - `) || b === `${wanted}.md` ? 0 : 1;
+          return aMatch - bMatch || a.localeCompare(b);
+        });
+      for (const file of files) {
+        const path = join(dir, file);
+        try {
+          const frontMatter = frontMatterOf(readFileSync(path, 'utf8'));
+          const parsed = parseNumber(String(frontMatter.number ?? ''));
+          if (parsed && parsed.raw === wanted) {
+            return {
+              path,
+              number: parsed.raw,
+              year: parsed.year,
+              sequence: parsed.sequence,
+              suffix: parsed.suffix,
+              frontMatter,
+            };
+          }
+        } catch {
+          // ignore unreadable files here; listing() reports them as issues
+        }
+      }
+    }
+    return undefined;
+  }
   return listing(root).documents.find((d) => d.number === wanted);
 }
 

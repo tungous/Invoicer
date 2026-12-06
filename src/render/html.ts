@@ -119,10 +119,13 @@ export function sheetHtml(
         `  font-size: ${grid.fontMm}mm; font-weight: 700; color: #000; white-space: nowrap; line-height: 1; }`,
       ]
     : [];
+  const pageMarginY = Math.max(
+    opts.print.margin_mm.y,
+    Math.floor(((A4.height - grid.usedHeightMm) / 2 - 0.3) * 100) / 100,
+  );
   const css = [
     fontFaceCss(),
-    '@page { size: A4 portrait; margin: ' +
-      `${opts.print.margin_mm.y}mm 0; }`,
+    `@page { size: A4 portrait; margin: ${pageMarginY}mm 0; }`,
     '*, *::before, *::after { box-sizing: border-box; }',
     'html, body { margin: 0; padding: 0; background: #fff; width: 100%; }',
     'body { color: #000; font-kerning: none; font-variant-ligatures: none;',

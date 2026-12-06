@@ -20,7 +20,7 @@ import { parse as parseQuery } from 'node:querystring';
 import { timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { isoToday, parseIsoDate } from '../core/dates';
-import { dec, decToMinor } from '../core/money';
+import { dec, decToFixed, decToMinor, fromMinor } from '../core/money';
 import { variableSymbol } from '../core/numbering';
 import { paymentOf } from '../core/profile';
 import { computeTotals } from '../core/totals';
@@ -45,7 +45,7 @@ import {
   type Status,
 } from '../invoice/update';
 import { fontFaceCss } from '../render/fonts';
-import { checkDocument, extractSheet, parseInvoiceDocument } from '../render/markdown';
+import { checkParsedDocument, extractSheet, parseInvoiceDocument } from '../render/markdown';
 import { invoicePdf } from '../render/pdf';
 import { APP_ROOT, assetRoots, loadAsset } from '../render/logo';
 import {
@@ -55,6 +55,7 @@ import {
   formDefaults,
   formValuesFromInvoice,
   itemRowsUsed,
+  normalizeDate,
   readFormBody,
   type FormValues,
 } from './form';
@@ -158,7 +159,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   const nextNumber = (issued: string) => {
     let year: number;
     try {
-      year = parseIsoDate(issued).y;
+      year = parseIsoDate(normalizeDate(issued)).y;
     } catch {
       year = parseIsoDate(isoToday()).y;
     }
@@ -291,7 +292,13 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!hasAuth) return reply.redirect('/', 302);
     const body = readFormBody((req.body ?? {}) as Record<string, unknown>);
     const submittedPassword = body.password ?? '';
-    const nextUrl = body.next && body.next.startsWith('/') ? body.next : '/';
+    const nextUrl =
+      body.next &&
+      body.next.startsWith('/') &&
+      !body.next.startsWith('//') &&
+      !body.next.startsWith('/\\')
+        ? body.next
+        : '/';
 
     const a = Buffer.from(submittedPassword);
     const b = Buffer.from(password!);
@@ -333,7 +340,8 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.get('/invoices', async (req, reply) => {
     const query = req.query as { year?: string; status?: string };
-    const year = query.year ? Number(query.year) : undefined;
+    const parsedYear = query.year ? Number(query.year) : undefined;
+    const year = parsedYear !== undefined && Number.isInteger(parsedYear) ? parsedYear : undefined;
     const status = query.status;
     const { records, issues } = recordSummaries(store.root);
     const filtered = records
@@ -531,7 +539,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     let qrDataUri: string | null = null;
     if (payment.iban && totals.totalDueMinor > 0n) {
       const decimals = store.profile.defaults.decimals;
-      const amountStr = (Number(totals.totalDueMinor) / Math.pow(10, decimals)).toFixed(decimals);
+      const amountStr = decToFixed(fromMinor(totals.totalDueMinor, decimals), decimals);
       const spayd = buildSpaydString({
         iban: payment.iban,
         amount: amountStr,
@@ -585,7 +593,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
           total: format(line.amountMinor),
         })),
         sheet: extractSheet(document.body),
-        drifted: checkDocument(text, store.profile).length > 0,
+        drifted: checkParsedDocument(document, store.profile).length > 0,
         hasPdf: existsSync(pdfPathFor(found.path)),
         hasIsdoc: existsSync(isdocPathFor(found.path)),
         mark,
@@ -659,8 +667,9 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   });
 
   app.setNotFoundHandler(async (req, reply) => {
-    if (req.url.startsWith('/invoices/')) {
-      const number = decodeURIComponent(req.url.split('/')[2] ?? '');
+    const pathOnly = req.url.split('?')[0] ?? '';
+    if (pathOnly.startsWith('/invoices/')) {
+      const number = decodeURIComponent(pathOnly.split('/')[2] ?? '');
       const known = recordSummaries(store.root).records.map((r) => r.number);
       return reply
         .code(404)

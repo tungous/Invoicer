@@ -213,6 +213,20 @@ describe('broken input', () => {
   });
 });
 
+describe('void invoices', () => {
+  it('excludes void invoices from revenue totals while keeping them in byStatus', () => {
+    const store = repo();
+    seed(store, { month: '2026-06', sequence: 1, status: 'sent', price: '1000' });
+    seed(store, { month: '2026-06', sequence: 2, status: 'void', price: '5000' });
+    const report = dashboard(store.root, { now: NOW });
+    expect(report.allTime.find((t) => t.currency === 'CZK')?.minor).toBe(100000n);
+    expect(report.yearToDate.find((t) => t.currency === 'CZK')?.minor).toBe(100000n);
+    const voidBucket = report.byStatus.find((b) => b.status === 'void');
+    expect(voidBucket?.count).toBe(1);
+    expect(voidBucket?.totals[0]?.minor).toBe(500000n);
+  });
+});
+
 describe('monthLabel', () => {
   it('names Czech months', () => {
     expect(monthLabel(2026, 1)).toBe('led 2026');

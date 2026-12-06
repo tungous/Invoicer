@@ -46,7 +46,11 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
     if (idx < 0) continue;
     const name = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    cookies[name] = decodeURIComponent(val);
+    try {
+      cookies[name] = decodeURIComponent(val);
+    } catch {
+      cookies[name] = val;
+    }
   }
   return cookies;
 }

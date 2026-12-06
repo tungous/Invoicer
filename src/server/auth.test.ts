@@ -45,6 +45,13 @@ describe('auth module', () => {
     expect(parseCookies('')).toEqual({});
   });
 
+  it('survives malformed percent-encoding in cookies', () => {
+    expect(parseCookies('bad=%E0%A4%A; invoicer_session=ok')).toEqual({
+      bad: '%E0%A4%A',
+      invoicer_session: 'ok',
+    });
+  });
+
   it('formats session cookie headers properly', () => {
     const setCookie = sessionCookieHeader('abc.123');
     expect(setCookie).toContain('invoicer_session=abc.123');

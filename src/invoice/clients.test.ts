@@ -100,4 +100,18 @@ describe('clientDirectory', () => {
     expect(findClient(clients, '  acme s.r.o. ')?.lastNumber).toBe('2026-0003');
     expect(findClient(clients, 'Nikdo')).toBeUndefined();
   });
+
+  it('does not leak cleared optional fields from older invoices', () => {
+    const store = repo();
+    seed(store, {
+      number: '2026-0004',
+      issued: '2026-08-05',
+      client: { name: 'ACME s.r.o.', address: ['Nová 4'] },
+      price: '400',
+    });
+    const { clients } = clientDirectory(store.root);
+    const acme = findClient(clients, 'ACME s.r.o.');
+    expect(acme?.ico).toBeUndefined();
+    expect(acme?.email).toBeUndefined();
+  });
 });

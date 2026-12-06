@@ -80,10 +80,54 @@ function fontNamesOf(bytes: Uint8Array): string[] {
   return [...names].sort();
 }
 
+let sharedBrowser: Promise<Browser> | null = null;
+let sharedKey = '';
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+const BROWSER_IDLE_MS = 30_000;
+
+function scheduleBrowserClose(): void {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    const pending = sharedBrowser;
+    sharedBrowser = null;
+    if (pending) {
+      pending.then((b) => b.close().catch(() => {})).catch(() => {});
+    }
+  }, BROWSER_IDLE_MS);
+  idleTimer.unref();
+}
+
+async function acquireBrowser(opts: PdfOptions): Promise<Browser> {
+  const key = opts.chromePath ?? process.env.INVOICER_CHROME_PATH ?? '';
+  if (idleTimer) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+  if (sharedBrowser && sharedKey === key) {
+    try {
+      const browser = await sharedBrowser;
+      if (browser.isConnected()) return browser;
+    } catch {
+      // relaunch below
+    }
+  } else if (sharedBrowser) {
+    const old = sharedBrowser;
+    sharedBrowser = null;
+    old.then((b) => b.close().catch(() => {})).catch(() => {});
+  }
+  sharedKey = key;
+  sharedBrowser = launchBrowser(opts).catch((err) => {
+    sharedBrowser = null;
+    throw err;
+  });
+  return sharedBrowser;
+}
+
 export async function htmlToPdf(html: string, opts: PdfOptions = {}): Promise<PdfResult> {
-  const browser = await launchBrowser(opts);
+  const browser = await acquireBrowser(opts);
+  const page = await browser.newPage();
   try {
-    const page = await browser.newPage();
     page.setDefaultTimeout(opts.timeoutMs ?? 30_000);
     await page.setContent(html, { waitUntil: 'load' });
     // the embedded font must be parsed before layout is frozen into a PDF
@@ -94,7 +138,6 @@ export async function htmlToPdf(html: string, opts: PdfOptions = {}): Promise<Pd
       printBackground: true,
       scale: 1,
     });
-    await page.close();
 
     const bytes = new Uint8Array(buffer);
     const doc = await PDFDocument.load(bytes);
@@ -107,7 +150,8 @@ export async function htmlToPdf(html: string, opts: PdfOptions = {}): Promise<Pd
       fontNames: fontNamesOf(bytes),
     };
   } finally {
-    await browser.close();
+    await page.close().catch(() => {});
+    scheduleBrowserClose();
   }
 }
 

@@ -254,3 +254,26 @@ describe('explainWriteFailure', () => {
     expect(explainWriteFailure(new Error('disk on fire'))).toBe('disk on fire');
   });
 });
+
+describe('credit note amounts', () => {
+  it('accepts negative unit prices but rejects negative quantities', () => {
+    const negPrice = buildDraft({
+      issued: '2026-06-12',
+      client_name: 'Acme s.r.o.',
+      item_1_description: 'Dobropis',
+      item_1_qty: '1',
+      item_1_price: '-500,50',
+    });
+    expect(negPrice.ok).toBe(true);
+    if (negPrice.ok) expect(negPrice.input.items[0]?.unit_price).toBe('-500.50');
+
+    const negQty = buildDraft({
+      issued: '2026-06-12',
+      client_name: 'Acme s.r.o.',
+      item_1_description: 'Dobropis',
+      item_1_qty: '-1',
+      item_1_price: '500',
+    });
+    expect(negQty.ok).toBe(false);
+  });
+});

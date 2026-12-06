@@ -90,10 +90,10 @@ export function clientDirectory(root: string): {
       continue;
     }
 
-    existing.count += 1;
     // Documents are listed oldest first, so the freshest details are the ones
-    // that should win — a changed address or IČO is visible on the next invoice.
-    Object.assign(existing, fresh, { count: existing.count });
+    // that should win — replace rather than merge so removed optional fields
+    // (e.g. a cleared IČO or email) do not leak from an older invoice.
+    byName.set(key, { ...fresh, count: existing.count + 1 });
   }
 
   const clients = [...byName.values()].sort(

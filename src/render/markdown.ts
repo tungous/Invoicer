@@ -132,14 +132,8 @@ export function extractSheet(body: string): string {
   return extractSheets(body)[0] ?? '';
 }
 
-/** Drift check: does the stored sheet still match the front matter? */
-export function checkDocument(text: string, profile: Profile): string[] {
-  let doc: InvoiceDocument;
-  try {
-    doc = parseInvoiceDocument(text, { vatRegistered: profile.issuer.vat_registered });
-  } catch (err) {
-    return [`front matter is invalid: ${(err as Error).message}`];
-  }
+/** Drift check on an already-parsed document: does the stored sheet match the front matter? */
+export function checkParsedDocument(doc: InvoiceDocument, profile: Profile): string[] {
   const stored = extractSheets(doc.body);
   if (stored.length === 0) return ['no ```text sheet block found in the document'];
   const expected = renderSheetPages(doc.invoice, profile);
@@ -151,6 +145,17 @@ export function checkDocument(text: string, profile: Profile): string[] {
   return stored.every((page, i) => page === expected[i])
     ? []
     : ['the stored sheet has drifted from the front matter'];
+}
+
+/** Drift check: does the stored sheet still match the front matter? */
+export function checkDocument(text: string, profile: Profile): string[] {
+  let doc: InvoiceDocument;
+  try {
+    doc = parseInvoiceDocument(text, { vatRegistered: profile.issuer.vat_registered });
+  } catch (err) {
+    return [`front matter is invalid: ${(err as Error).message}`];
+  }
+  return checkParsedDocument(doc, profile);
 }
 
 export function yearOf(invoice: Invoice): number {

@@ -71,23 +71,31 @@ const STATUS_CS: Record<string, string> = {
 };
 
 function badge(status: string): string {
-  return `<span class="badge ${BADGE[status] ?? 'dim'}">${h(STATUS_CS[status] ?? status)}</span>`;
+  const cls = BADGE[status] ?? 'dim';
+  const dot = status === 'paid' ? '<span class="badge-dot" aria-hidden="true"></span>' : '';
+  return `<span class="badge ${cls}">${dot}${h(STATUS_CS[status] ?? status)}</span>`;
 }
 
 export const STYLE = `
 :root {
-  --bg: #0b0f14;
-  --fg: #e2e8f0;
-  --dim: #8896a6;
-  --faint: #445163;
-  --line: #202b38;
-  --panel: #111720;
-  --accent: #38bdf8;
-  --info: #38bdf8;
-  --good: #38bdf8;
+  --bg: #0c0c0d;
+  --fg: #f4f4f5;
+  --dim: #a1a1aa;
+  --faint: #71717a;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --panel: #141416;
+  --panel-elevated: #1c1c1f;
+  --inset: #09090b;
+  --accent: #f4f4f5;
+  --info: #fbbf24;
+  --good: #4ade80;
   --warn: #fbbf24;
   --bad: #f87171;
   --paper: #ffffff;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -95,112 +103,207 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
-  font: 14px/1.55 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-variant-ligatures: none;
+  font: 14px/1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; text-underline-offset: 2px; }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 26px 20px 90px; }
+a { color: var(--fg); text-decoration: none; transition: color 0.15s ease; }
+a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,0.35); }
+.wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 20px 28px 80px; }
 .dim { color: var(--dim); }
 .faint { color: var(--faint); }
-.amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mono { font-family: var(--mono); }
 .right { text-align: right; }
 .nowrap { white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
 
-header.top {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 18px; flex-wrap: wrap;
-  border-bottom: 1px dashed var(--line); padding-bottom: 14px; margin-bottom: 24px;
+.shell { display: flex; min-height: 100vh; }
+aside.rail {
+  width: 58px;
+  flex-shrink: 0;
+  background: #0e0e10;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
 }
-.mark { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; letter-spacing: 0.02em; }
-.mark .dim { font-weight: 400; }
-.brand-link { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); text-decoration: none; }
-.brand-link:hover { text-decoration: none; color: var(--accent); }
-.nav-logo { height: 18px; width: 18px; object-fit: contain; filter: invert(1); vertical-align: middle; }
-nav { display: flex; align-items: center; }
-nav a { margin-left: 16px; color: var(--dim); }
-nav a.active { color: var(--fg); border-bottom: 1px solid var(--accent); }
-nav a:hover { color: var(--fg); }
+.rail-brand {
+  width: 36px; height: 36px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: #18181b; border: 1px solid var(--line-strong);
+  box-shadow: var(--bevel); margin-bottom: 18px;
+}
+.rail-brand .nav-logo { height: 18px; width: 18px; object-fit: contain; filter: invert(1); }
+.rail-nav { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; width: 100%; }
+.rail-link {
+  width: 36px; height: 36px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--faint); border: 1px solid transparent;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.rail-link:hover { color: var(--fg); background: rgba(255, 255, 255, 0.05); text-decoration: none; }
+.rail-link.active {
+  color: var(--fg);
+  background: #222226;
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: var(--bevel), 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.rail-footer { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
-h1 { font-size: 20px; font-weight: 700; margin: 0 0 4px; }
-h2 { font-size: 13px; font-weight: 400; text-transform: uppercase; letter-spacing: 0.12em;
-     color: var(--dim); margin: 0 0 12px; }
-p.sub { margin: 0 0 22px; color: var(--dim); }
+header.topbar {
+  height: 52px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  gap: 12px;
+}
+.topbar-title {
+  display: inline-flex; align-items: center; gap: 9px;
+  font-size: 13.5px; font-weight: 500; color: var(--dim);
+}
+.topbar-title strong { color: var(--fg); font-weight: 600; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
+.mobile-nav { display: none; }
+
+@media (max-width: 760px) {
+  aside.rail { display: none; }
+  header.topbar { padding: 12px 16px; height: auto; flex-wrap: wrap; }
+  .wrap { padding: 16px 16px 64px; }
+  .mobile-nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; width: 100%; padding-top: 6px; }
+  .mobile-nav a {
+    padding: 5px 11px; border-radius: 9999px; font-size: 12.5px; font-weight: 500; color: var(--dim);
+  }
+  .mobile-nav a.active { color: var(--fg); background: #242428; border: 1px solid var(--line); }
+}
+
+h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; margin: 0 0 4px; }
+h2 { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em;
+     color: var(--fg); margin: 0 0 14px; }
+p.sub { margin: 0 0 22px; color: var(--dim); font-size: 13.5px; }
+
+.segmented {
+  display: inline-flex; align-items: center; gap: 2px;
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; padding: 3px; margin: -4px 0 20px; flex-wrap: wrap;
+}
+.seg-item {
+  padding: 5px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 500;
+  color: var(--dim); border: 1px solid transparent;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.seg-item:hover { color: var(--fg); text-decoration: none; }
+.seg-item.active {
+  color: #ffffff;
+  background: #27272b;
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow: var(--bevel), 0 1px 2px rgba(0, 0, 0, 0.45);
+}
 
 .grid { display: grid; gap: 16px; margin-top: 16px; }
 .cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 820px) { .cols-4, .cols-2 { grid-template-columns: 1fr; } }
 
-.panel { border: 1px dashed var(--line); background: var(--panel); padding: 15px 17px; margin-top: 16px; }
+.panel {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 12px;
+  box-shadow: var(--bevel);
+  padding: 18px 20px;
+  margin-top: 16px;
+}
 .grid > .panel { margin-top: 0; }
-.kpi { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
-.kpi .label { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; }
-.kpi .value { font-size: 20px; margin: 8px 0; font-variant-numeric: tabular-nums; }
-.kpi .value.small { font-size: 18px; }
-.kpi .note { color: var(--faint); font-size: 12px; }
+.kpi { display: flex; flex-direction: column; justify-content: space-between; padding: 18px 20px 14px; }
+.kpi-head { display: flex; align-items: center; gap: 7px; color: var(--dim); font-size: 13px; font-weight: 500; }
+.kpi-head svg { width: 15px; height: 15px; color: var(--faint); flex-shrink: 0; }
+.kpi-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 12px 0 10px; flex-wrap: wrap; }
+.kpi .value { font-family: var(--mono); font-size: 24px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.kpi .value.small { font-size: 21px; }
+.kpi-spark { display: block; width: 100%; height: 42px; margin-top: 2px; overflow: visible; }
 
 table { width: 100%; border-collapse: collapse; }
-th, td { padding: 7px 10px 7px 0; border-bottom: 1px dashed var(--line); text-align: left; vertical-align: baseline; }
-th { color: var(--dim); font-weight: 400; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
+th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); text-align: left; vertical-align: middle; }
+th { color: var(--faint); font-weight: 500; font-size: 12px; }
 tr:last-child td { border-bottom: 0; }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-tbody tr:hover td { background: #161e2b; }
+td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tbody tr:hover td { background: rgba(255, 255, 255, 0.025); }
 
-.badge { display: inline-block; padding: 1px 7px; border: 1px solid currentColor; font-size: 12px; }
-.badge.good { color: var(--good); } .badge.info { color: var(--info); }
-.badge.bad { color: var(--bad); } .badge.dim { color: var(--dim); } .badge.faint { color: var(--faint); }
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 9px; border-radius: 9999px; font-size: 12px; font-weight: 500;
+  border: 1px solid transparent; line-height: 1.45;
+}
+.badge-dot { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; display: inline-block; }
+.badge.good { color: var(--good); background: rgba(74, 222, 128, 0.11); border-color: rgba(74, 222, 128, 0.22); }
+.badge.info { color: var(--info); background: rgba(251, 191, 36, 0.11); border-color: rgba(251, 191, 36, 0.22); }
+.badge.bad { color: var(--bad); background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.24); }
+.badge.dim { color: #d4d4d8; background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.10); }
+.badge.faint { color: var(--faint); background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.07); }
 
-.chart { display: block; width: 100%; height: auto; margin: 2px 0 6px; }
-.chart-grid { stroke: var(--line); stroke-dasharray: 2 4; stroke-width: 1; }
-.chart-base { stroke: var(--faint); stroke-width: 1; }
-.chart-bar { fill: var(--accent); fill-opacity: 0.82; }
-.chart-bar-now { fill-opacity: 1; }
-.chart-bar:hover { fill-opacity: 1; }
-.chart-tick, .chart-axis { fill: var(--dim); font-size: 11px; font-family: inherit; }
-pre.ascii { margin: 10px 0 0; padding: 12px 14px; background: #0d131a; border: 1px dashed var(--line);
-            overflow-x: auto; font-size: 12.5px; line-height: 1.5; color: var(--dim); }
-pre.ascii b { color: var(--fg); font-weight: 400; }
+.chart { display: block; width: 100%; height: auto; margin: 4px 0 8px; }
+.chart-grid { stroke: rgba(255, 255, 255, 0.06); stroke-dasharray: 2 4; stroke-width: 1; }
+.chart-base { stroke: rgba(255, 255, 255, 0.14); stroke-width: 1; }
+.chart-bar { fill: #a1a1aa; fill-opacity: 0.72; rx: 3px; transition: fill-opacity 0.15s ease, fill 0.15s ease; }
+.chart-bar-now { fill: #f4f4f5; fill-opacity: 1; }
+.chart-bar:hover { fill: #f4f4f5; fill-opacity: 1; }
+.chart-tick, .chart-axis { fill: var(--faint); font-size: 11px; font-family: var(--mono); }
+pre.ascii { margin: 12px 0 0; padding: 14px 16px; background: var(--inset); border: 1px solid var(--line);
+            border-radius: 8px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; color: var(--dim); }
+pre.ascii b { color: var(--fg); font-weight: 500; }
 
-.paper { background: var(--paper); color: #000; padding: 18px 20px; overflow-x: auto; }
-.paper pre { margin: 0; font: 12px/1.35 'JetBrains Mono', monospace; white-space: pre; }
-.warn { border: 1px solid var(--warn); color: var(--warn); padding: 10px 14px; margin-bottom: 16px; }
-.actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; }
+.paper { background: var(--paper); color: #000; padding: 20px 22px; overflow-x: auto; border-radius: 12px; }
+.paper pre { margin: 0; font: 12px/1.35 var(--mono); white-space: pre; }
+.warn { border: 1px solid rgba(251, 191, 36, 0.3); background: rgba(251, 191, 36, 0.08); color: var(--warn);
+        padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 13px; }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; }
 .button {
   appearance: none;
   -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  border: 1px solid var(--line);
-  padding: 6px 12px;
+  background: var(--panel-elevated);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--bevel), 0 1px 2px rgba(0, 0, 0, 0.35);
+  padding: 6px 13px;
   color: var(--fg);
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
   line-height: 1.4;
   cursor: pointer;
-  border-radius: 0;
+  border-radius: 8px;
   box-sizing: border-box;
   text-decoration: none;
   white-space: nowrap;
   vertical-align: middle;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .button:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
   text-decoration: none;
-  background: transparent;
+  background: #27272b;
 }
-.button:focus { outline: 0; }
+.button:focus { outline: 0; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15); }
 .button.button-bad {
-  border-color: var(--line);
+  background: transparent;
+  border-color: rgba(248, 113, 113, 0.25);
   color: var(--bad);
+  box-shadow: none;
 }
 .button.button-bad:hover {
   border-color: var(--bad);
   color: var(--bad);
-  background: rgba(248, 113, 113, 0.08);
+  background: rgba(248, 113, 113, 0.1);
   text-decoration: none;
 }
 
@@ -209,65 +312,87 @@ pre.ascii b { color: var(--fg); font-weight: 400; }
   display: inline-block;
   color: var(--dim);
   font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-weight: 500;
   margin: 0 0 0 4px;
 }
 .status-form select {
   appearance: none;
   -webkit-appearance: none;
+  -moz-appearance: none;
   width: auto;
-  background: #0d131a;
+  background-color: var(--inset);
   color: var(--fg);
-  border: 1px solid var(--line);
-  padding: 6px 28px 6px 10px;
+  border: 1px solid var(--line-strong);
+  padding: 6px 28px 6px 11px;
   font: inherit;
   font-size: 13px;
   line-height: 1.4;
-  border-radius: 0;
+  border-radius: 8px;
   cursor: pointer;
   box-sizing: border-box;
-  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"><path fill="%238896a6" d="M0 0l5 6 5-6z"/></svg>');
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"><path fill="%23a1a1aa" d="M0 0l5 6 5-6z"/></svg>');
   background-repeat: no-repeat;
-  background-position: right 8px center;
+  background-position: right 9px center;
 }
-.status-form select:focus { outline: 0; border-color: var(--accent); }
-footer { margin-top: 34px; padding-top: 12px; border-top: 1px dashed var(--line);
-         color: var(--faint); font-size: 12px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.empty { color: var(--dim); padding: 22px 0; }
+.status-form select:focus { outline: 0; border-color: rgba(255, 255, 255, 0.3); }
+footer { margin-top: 38px; padding-top: 14px; border-top: 1px solid var(--line);
+         color: var(--faint); font-size: 12px; font-family: var(--mono); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.empty { color: var(--dim); padding: 22px 0; font-size: 13.5px; }
 
-/* the write form: same voice as the rest, one panel per part of the document */
-form label { display: block; color: var(--dim); font-size: 12px; text-transform: uppercase;
-             letter-spacing: 0.08em; margin-bottom: 4px; }
+/* the write form */
+form label { display: block; color: var(--dim); font-size: 12px; font-weight: 500; margin-bottom: 5px; }
 form input, form select, form textarea {
-  width: 100%; background: #0d131a; color: var(--fg); font: inherit;
-  border: 1px solid var(--line); padding: 6px 8px; border-radius: 0;
+  width: 100%; background: var(--inset); color: var(--fg); font: inherit; font-size: 13.5px;
+  border: 1px solid var(--line); padding: 8px 11px; border-radius: 8px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-form input:focus, form select:focus, form textarea:focus { outline: 0; border-color: var(--accent); }
-form textarea { min-height: 68px; resize: vertical; }
+form select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 30px;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"><path fill="%23a1a1aa" d="M0 0l5 6 5-6z"/></svg>');
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+form input:focus, form select:focus, form textarea:focus {
+  outline: 0; border-color: rgba(255, 255, 255, 0.28); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08);
+}
+form textarea { min-height: 74px; resize: vertical; }
 form .field + .field { margin-top: 0; }
-form .grid { gap: 12px 16px; }
+form .grid { gap: 14px 16px; }
 form .hint { color: var(--faint); font-size: 12px; margin: 12px 0 0; }
-form table.items input { padding: 5px 7px; }
-form table.items td { padding: 4px 8px 4px 0; border-bottom: 0; }
+form table.items input { padding: 6px 9px; }
+form table.items td { padding: 5px 8px 5px 0; border-bottom: 0; }
 form .required { color: var(--bad); }
-.errors { border: 1px solid var(--bad); color: var(--bad); padding: 10px 14px; margin: 0 0 16px; }
+.errors { border: 1px solid rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); color: #fca5a5;
+          padding: 12px 16px; border-radius: 10px; margin: 0 0 18px; font-size: 13px; }
 .errors ul { margin: 6px 0 0; padding-left: 18px; }
-button.primary { border: 1px solid var(--accent); background: transparent; color: var(--accent);
-                 font: inherit; padding: 7px 16px; cursor: pointer; }
-button.primary:hover { background: var(--accent); color: var(--bg); }
+button.primary {
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: var(--fg);
+  color: var(--bg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+button.primary:hover { opacity: 0.9; }
 
 .date-field { position: relative; }
 .datepicker-popup {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   left: 0;
   z-index: 1000;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  background: var(--panel-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), var(--bevel);
   padding: 12px;
-  width: 260px;
+  width: 268px;
   user-select: none;
 }
 .datepicker-header {
@@ -279,24 +404,25 @@ button.primary:hover { background: var(--accent); color: var(--bg); }
   font-size: 13px;
 }
 .datepicker-header button {
-  background: transparent;
+  background: var(--panel);
   border: 1px solid var(--line);
+  border-radius: 6px;
   color: var(--fg);
   cursor: pointer;
-  padding: 2px 8px;
+  padding: 2px 9px;
   font-family: inherit;
   font-size: 13px;
 }
 .datepicker-header button:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--line-strong);
+  background: #27272b;
 }
 .datepicker-weekdays {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   text-align: center;
   font-size: 11px;
-  color: var(--dim);
+  color: var(--faint);
   margin-bottom: 6px;
 }
 .datepicker-days {
@@ -306,25 +432,26 @@ button.primary:hover { background: var(--accent); color: var(--bg); }
 }
 .datepicker-day {
   text-align: center;
-  padding: 5px 0;
+  padding: 6px 0;
   font-size: 12px;
+  border-radius: 6px;
   cursor: pointer;
 }
 .datepicker-day:hover {
-  background: #1a2230;
-  color: var(--accent);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
 }
 .datepicker-day.empty {
   cursor: default;
   background: transparent !important;
 }
 .datepicker-day.today {
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
 }
 .datepicker-day.selected {
-  background: var(--accent);
-  color: #0b0f14;
-  font-weight: 700;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
 }
 `;
 
@@ -343,6 +470,14 @@ export interface LayoutOptions {
   authenticated?: boolean;
 }
 
+const RAIL_ICON: Record<string, string> = {
+  overview: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  invoices: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>',
+  clients: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  new: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>',
+  logout: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
+};
+
 export function layout(opts: LayoutOptions): string {
   const navItems = [
     { href: '/', label: 'Přehled', key: 'overview' },
@@ -350,16 +485,29 @@ export function layout(opts: LayoutOptions): string {
     { href: '/clients', label: 'Klienti', key: 'clients' },
     ...(opts.writable === true ? [{ href: '/invoices/new', label: 'Nová', key: 'new' }] : []),
   ];
-  let nav = navItems
+  const activeLabel = navItems.find((i) => i.key === opts.active)?.label ?? 'Přehled';
+
+  const railLinks = navItems
+    .map(
+      (item) =>
+        `<a href="${item.href}" class="rail-link${item.key === opts.active ? ' active' : ''}" title="${item.label}" aria-label="${item.label}">${RAIL_ICON[item.key] ?? ''}<span class="sr-only">${item.label}</span></a>`,
+    )
+    .join('');
+
+  const mobileLinks = navItems
     .map(
       (item) =>
         `<a href="${item.href}"${item.key === opts.active ? ' class="active"' : ''}>${item.label}</a>`,
     )
     .join('');
-  if (opts.authenticated === true) {
-    nav += `<a href="/logout" style="color:var(--muted);margin-left:16px;" title="Odhlásit se">Odhlásit</a>`;
-  }
-  const cleanName = opts.mark.replace(/^[*]\s*/, '').trim();
+
+  const logoutRail =
+    opts.authenticated === true
+      ? `<a href="/logout" class="rail-link" title="Odhlásit se" aria-label="Odhlásit">${RAIL_ICON.logout}<span class="sr-only">Odhlásit</span></a>`
+      : '';
+  const logoutMobile =
+    opts.authenticated === true ? `<a href="/logout" class="dim">Odhlásit</a>` : '';
+
   return `<!doctype html>
 <html lang="cs">
 <head>
@@ -371,19 +519,31 @@ export function layout(opts: LayoutOptions): string {
 <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
-<div class="wrap">
-<header class="top">
-  <div class="mark">
-    <a href="/" class="brand-link">
-      <img src="/assets/logo.png" class="nav-logo" alt="" width="18" height="18" onerror="this.style.display='none'">
-      <span>${h(cleanName)}</span>
+<div class="shell">
+  <aside class="rail" aria-label="Navigace">
+    <a href="/" class="rail-brand" title="${APP_NAME}">
+      <img src="/assets/logo.png" class="nav-logo" alt="${APP_NAME}" width="18" height="18" onerror="this.style.display='none'">
     </a>
-    <span class="dim"> / fakturace</span>
+    <nav class="rail-nav">${railLinks}</nav>
+    <div class="rail-footer">${logoutRail}</div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <strong>${APP_NAME}</strong>
+        <span class="faint">/</span>
+        <span>${h(activeLabel)}</span>
+      </div>
+      <div class="topbar-actions">
+        ${opts.writable === true && opts.active !== 'new' ? '<a href="/invoices/new" class="button">+ Nová faktura</a>' : ''}
+      </div>
+      <nav class="mobile-nav">${mobileLinks}${logoutMobile}</nav>
+    </header>
+    <div class="wrap">
+      ${opts.body}
+      <footer>${opts.footer}</footer>
+    </div>
   </div>
-  <nav>${nav}</nav>
-</header>
-${opts.body}
-<footer>${opts.footer}</footer>
 </div>
 </body>
 </html>
@@ -418,7 +578,7 @@ function chartPanel(dashboard: Dashboard, currency: string, mark: string): strin
     .join('\n');
   return `<section class="panel">
   <h2>Fakturováno po měsících · ${h(currency)}</h2>
-  <div class="dim">${billed} z ${bars.length} měsíců s fakturami · ${h(mark)}</div>
+  <div class="dim">${billed} z ${bars.length} měsíců s fakturami</div>
   ${svg}
   <details>
     <summary class="dim" style="cursor:pointer;margin-top:6px">textová verze</summary>
@@ -427,11 +587,60 @@ function chartPanel(dashboard: Dashboard, currency: string, mark: string): strin
 </section>`;
 }
 
-function kpi(label: string, value: string, note: string, small = false): string {
+const KPI_ICON = {
+  total: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+  ytd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+  unpaid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  paid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+};
+
+function sparklineSvg(values: readonly number[], color: string, id: string): string {
+  const w = 320;
+  const h = 42;
+  const pts = values.length >= 2 ? values : [0, ...values];
+  const max = Math.max(...pts, 1);
+  const coords = pts.map((v, i) => {
+    const x = (i / Math.max(pts.length - 1, 1)) * (w - 6) + 2;
+    const y = h - 5 - (v / max) * (h - 12);
+    return [x, y] as const;
+  });
+  const line = coords
+    .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`)
+    .join(' ');
+  const first = coords[0]!;
+  const last = coords[coords.length - 1]!;
+  const area = `${line} L${last[0].toFixed(1)},${h} L${first[0].toFixed(1)},${h} Z`;
+  return `<svg class="kpi-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="sg-${id}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${color}" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <path d="${area}" fill="url(#sg-${id})"/>
+    <path d="${line}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6" fill="${color}"/>
+  </svg>`;
+}
+
+function kpi(opts: {
+  label: string;
+  icon: string;
+  value: string;
+  pill: string;
+  pillClass?: string;
+  series: readonly number[];
+  color: string;
+  id: string;
+  small?: boolean;
+}): string {
   return `<div class="panel kpi">
-  <div class="label">${h(label)}</div>
-  <div class="value${small ? ' small' : ''}">${value}</div>
-  <div class="note">${note}</div>
+  <div class="kpi-head">${opts.icon}<span>${h(opts.label)}</span></div>
+  <div class="kpi-row">
+    <div class="value${opts.small ? ' small' : ''}">${opts.value}</div>
+    <span class="badge ${opts.pillClass ?? 'dim'}">${opts.pill}</span>
+  </div>
+  ${sparklineSvg(opts.series, opts.color, opts.id)}
 </div>`;
 }
 
@@ -468,7 +677,7 @@ export function dashboardPage(view: DashboardView): string {
     .slice(0, 10)
     .map(
       (o: Outstanding) =>
-        `<tr><td><a href="/invoices/${h(o.number)}">${h(o.number)}</a></td>` +
+        `<tr><td><a class="mono" href="/invoices/${h(o.number)}">${h(o.number)}</a></td>` +
         `<td class="dim">${h(o.client)}</td>` +
         `<td class="nowrap">${h(formatDate(o.due, 'cs'))}</td>` +
         `<td class="num">${h(money(o.total, o.currency))}</td>` +
@@ -479,7 +688,7 @@ export function dashboardPage(view: DashboardView): string {
   const recentRows = dashboard.recent
     .map(
       (r: RecordSummary) =>
-        `<tr><td><a href="/invoices/${h(r.number)}">${h(r.number)}</a></td>` +
+        `<tr><td><a class="mono" href="/invoices/${h(r.number)}">${h(r.number)}</a></td>` +
         `<td class="nowrap dim">${h(formatDate(r.issued, 'cs'))}</td>` +
         `<td>${h(r.client)}</td>` +
         `<td class="num">${h(money(r.total, r.currency))}</td>` +
@@ -491,15 +700,60 @@ export function dashboardPage(view: DashboardView): string {
 
   const empty = dashboard.count === 0;
 
+  const monthlySeries = dashboard.months.map((m) =>
+    Number(m.totals.reduce((sum, t) => sum + t.minor, 0n)),
+  );
+  const ytdYear = dashboard.asOf.slice(0, 4);
+  const ytdSeries = dashboard.months
+    .filter((m) => m.month.startsWith(`${ytdYear}-`))
+    .map((m) => Number(m.totals.reduce((sum, t) => sum + t.minor, 0n)));
+  const paidCount = paid?.count ?? 0;
+
   const body = `
 <h1>Přehled</h1>
 <p class="sub">${empty ? 'Zatím žádné faktury.' : `${dashboard.count} faktur v evidenci · stav k ${h(formatDate(dashboard.asOf, 'cs'))}`}</p>
 
-<section class="grid cols-4">
-  ${kpi('Celkem', moneyStacked(dashboard.allTime), 'za všechny roky')}
-  ${kpi('Letos', moneyStacked(dashboard.yearToDate), `rok ${h(String(dashboard.asOf.slice(0, 4)))}`)}
-  ${kpi('Nezaplaceno', moneyStacked(totalsOf(dashboard.outstanding)), `${dashboard.outstanding.length} faktur, ${late.length} po splatnosti`, true)}
-  ${kpi('Zaplaceno', moneyStacked(paid?.totals ?? []), `${paid?.count ?? 0} faktur`, true)}
+<section class="grid cols-2">
+  ${kpi({
+    label: 'Celkem',
+    icon: KPI_ICON.total,
+    value: moneyStacked(dashboard.allTime),
+    pill: `${dashboard.count} faktur`,
+    series: monthlySeries,
+    color: '#60a5fa',
+    id: 'all',
+  })}
+  ${kpi({
+    label: 'Letos',
+    icon: KPI_ICON.ytd,
+    value: moneyStacked(dashboard.yearToDate),
+    pill: `rok ${h(ytdYear)}`,
+    series: ytdSeries,
+    color: '#60a5fa',
+    id: 'ytd',
+  })}
+  ${kpi({
+    label: 'Nezaplaceno',
+    icon: KPI_ICON.unpaid,
+    value: moneyStacked(totalsOf(dashboard.outstanding)),
+    pill: late.length > 0 ? `${late.length} po splatnosti` : `${dashboard.outstanding.length} čeká`,
+    pillClass: late.length > 0 ? 'bad' : 'info',
+    series: monthlySeries.slice(-6),
+    color: late.length > 0 ? '#f87171' : '#fbbf24',
+    id: 'unpaid',
+    small: true,
+  })}
+  ${kpi({
+    label: 'Zaplaceno',
+    icon: KPI_ICON.paid,
+    value: moneyStacked(paid?.totals ?? []),
+    pill: `<span class="badge-dot" aria-hidden="true"></span>${paidCount} zaplaceno`,
+    pillClass: 'good',
+    series: monthlySeries,
+    color: '#4ade80',
+    id: 'paid',
+    small: true,
+  })}
 </section>
 
 ${charts || '<section class="panel"><h2>Fakturováno po měsících</h2><div class="empty">Žádná data.</div></section>'}
@@ -575,17 +829,17 @@ export interface ListView {
 export function listPage(view: ListView): string {
   const filters = ['', 'draft', 'sent', 'paid', 'overdue', 'void']
     .map((status) => {
-      const label = status === '' ? 'vše' : (STATUS_CS[status] ?? status);
+      const label = status === '' ? 'Vše' : (STATUS_CS[status] ?? status);
       const active = (view.status ?? '') === status;
       const href = status === '' ? '/invoices' : `/invoices?status=${status}`;
-      return `<a href="${href}"${active ? ' class="active"' : ''}>${h(label)}</a>`;
+      return `<a href="${href}" class="seg-item${active ? ' active' : ''}">${h(label)}</a>`;
     })
-    .join('<span class="faint"> · </span>');
+    .join('');
 
   const rows = view.records
     .map(
       (r) =>
-        `<tr><td><a href="/invoices/${h(r.number)}">${h(r.number)}</a></td>` +
+        `<tr><td><a class="mono" href="/invoices/${h(r.number)}">${h(r.number)}</a></td>` +
         `<td class="nowrap dim">${h(formatDate(r.issued, 'cs'))}</td>` +
         `<td class="nowrap dim">${h(formatDate(r.due, 'cs'))}</td>` +
         `<td>${h(r.client)}</td>` +
@@ -596,7 +850,8 @@ export function listPage(view: ListView): string {
 
   const body = `
 <h1>Faktury</h1>
-<p class="sub">${view.records.length} položek · filtr stavu: ${filters}</p>
+<p class="sub">${view.records.length} položek</p>
+<div class="segmented" role="navigation" aria-label="Filtr stavu">${filters}</div>
 <section class="panel">
 ${
   rows
@@ -655,7 +910,7 @@ export function clientsPage(view: ClientsView): string {
           client.address.length > 0 ? client.address.map((line) => h(line)).join('<br>') : '—'
         }</td>` +
         `<td class="num">${client.count}</td>` +
-        `<td class="nowrap dim"><a href="/invoices/${h(client.lastNumber)}">${h(formatDate(client.lastIssued, 'cs'))}</a></td>` +
+        `<td class="nowrap dim"><a class="mono" href="/invoices/${h(client.lastNumber)}">${h(formatDate(client.lastIssued, 'cs'))}</a></td>` +
         `<td class="num">${h(money(client.lastTotal, client.lastCurrency))}</td>` +
         `<td class="num nowrap">${actions}</td></tr>`
       );
@@ -818,7 +1073,7 @@ ${
             </table>
             ${
               view.payment.qrDataUri
-                ? `<div style="display:flex;flex-direction:column;align-items:center;background:#fff;padding:6px;border:1px solid var(--line);flex-shrink:0;">
+                ? `<div style="display:flex;flex-direction:column;align-items:center;background:#fff;padding:8px;border-radius:8px;border:1px solid var(--line);flex-shrink:0;">
                     <img src="${view.payment.qrDataUri}" alt="Qr platba" style="width:116px;height:116px;display:block;">
                     <span style="font-size:10px;font-weight:700;letter-spacing:0.04em;color:#000;margin-top:4px;text-transform:none;">Qr platba</span>
                   </div>`
@@ -1233,16 +1488,16 @@ export function loginPage(opts: { error?: string; next?: string } = {}): string 
     padding: 32px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    border-radius: 12px;
+    box-shadow: var(--bevel), 0 16px 40px rgba(0, 0, 0, 0.55);
   }
   .login-btn {
     width: 100%;
     padding: 10px;
-    background: var(--accent);
-    color: #0b0f14;
+    background: var(--fg);
+    color: var(--bg);
     border: none;
-    border-radius: 6px;
+    border-radius: 8px;
     font-weight: 600;
     font-size: 14px;
     cursor: pointer;

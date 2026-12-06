@@ -10,7 +10,7 @@
  *    a gap — a chart with holes in it lies about the shape of the year.
  */
 
-import { daysBetween, parseIsoDate } from '../core/dates';
+import { daysBetween, isoToday, parseIsoDate } from '../core/dates';
 import { formatMinor, localeFor } from '../core/money';
 import { recordSummaries, type RecordSummary, type StoreIssue } from './store';
 
@@ -137,7 +137,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function dashboard(root: string, opts: DashboardOptions = {}): Dashboard {
   const span = opts.months ?? 12;
-  const asOf = opts.now ?? new Date().toISOString().slice(0, 10);
+  const asOf = isoToday(opts.now);
   const ref = parseIsoDate(asOf);
   const { records, issues } = recordSummaries(root);
 
@@ -168,20 +168,22 @@ export function dashboard(root: string, opts: DashboardOptions = {}): Dashboard 
 
   for (const record of records) {
     currencies.add(record.currency);
-    add(allTime, record.currency, record.minor);
-    if (record.issued.startsWith(`${ref.y}-`)) add(yearToDate, record.currency, record.minor);
-
-    const bucket = byMonthKey.get(monthKeyOf(record.issued));
-    if (bucket) {
-      bucket.count += 1;
-      add(nested(monthMinor, bucket.month), record.currency, record.minor);
-    }
-
     statusCount.set(record.status, (statusCount.get(record.status) ?? 0) + 1);
     add(nested(statusMinor, record.status), record.currency, record.minor);
 
-    clientCount.set(record.client, (clientCount.get(record.client) ?? 0) + 1);
-    add(nested(clientMinor, record.client), record.currency, record.minor);
+    if (record.status !== 'void') {
+      add(allTime, record.currency, record.minor);
+      if (record.issued.startsWith(`${ref.y}-`)) add(yearToDate, record.currency, record.minor);
+
+      const bucket = byMonthKey.get(monthKeyOf(record.issued));
+      if (bucket) {
+        bucket.count += 1;
+        add(nested(monthMinor, bucket.month), record.currency, record.minor);
+      }
+
+      clientCount.set(record.client, (clientCount.get(record.client) ?? 0) + 1);
+      add(nested(clientMinor, record.client), record.currency, record.minor);
+    }
 
     if (record.status === 'sent' || record.status === 'overdue') {
       const late = ISO_DATE.test(record.due) ? daysBetween(record.due, asOf) : 0;

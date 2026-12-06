@@ -77,8 +77,8 @@ describe('page fit', () => {
   it('reports a clean A4 fit', () => {
     const fit = fitReport(m, profile.print.margin_mm);
     expect(fit.page).toBe('A4');
-    expect(fit.printableWidthMm).toBe(182);
-    expect(fit.printableHeightMm).toBe(273);
+    expect(fit.printableWidthMm).toBe(190);
+    expect(fit.printableHeightMm).toBe(276);
     expect(fit.usedHeightMm).toBeLessThanOrEqual(fit.printableHeightMm);
     expect(fit.slackMm).toBeGreaterThanOrEqual(0);
   });

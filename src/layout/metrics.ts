@@ -77,7 +77,7 @@ export interface FitReport {
  * Font size that makes the grid fit A4 exactly, and the resulting fit.
  * Monospace advance is 0.6em, grid line-height 1.18em.
  */
-export function fitReport(m: Metrics, margin = { x: 14, y: 12 }, advance = 0.6, lineHeight = 1.18): FitReport {
+export function fitReport(m: Metrics, margin = { x: 10, y: 10.5 }, advance = 0.6, lineHeight = 1.18): FitReport {
   const printableWidthMm = A4.width - 2 * margin.x;
   const printableHeightMm = A4.height - 2 * margin.y;
   const mmPerPt = 25.4 / 72;

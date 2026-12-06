@@ -46,8 +46,8 @@ describe('gridMetrics', () => {
   it('fits the grid inside the printable area with a safety slice', () => {
     expect(grid.usedWidthMm).toBeLessThanOrEqual(grid.printableWidthMm);
     expect(grid.usedHeightMm).toBeLessThanOrEqual(grid.printableHeightMm);
-    expect(grid.printableWidthMm).toBe(182);
-    expect(grid.printableHeightMm).toBe(273);
+    expect(grid.printableWidthMm).toBe(190);
+    expect(grid.printableHeightMm).toBe(276);
   });
 
   it('sizes the cell from the font advance', () => {
@@ -55,10 +55,10 @@ describe('gridMetrics', () => {
     expect(grid.usedWidthMm).toBeCloseTo(grid.cellMm * m.W, 10);
   });
 
-  it('lands on the calibrated ~9pt', () => {
+  it('lands on the calibrated ~9.2pt', () => {
     const pt = grid.fontMm / (25.4 / 72);
-    expect(pt).toBeGreaterThan(8.9);
-    expect(pt).toBeLessThan(9.1);
+    expect(pt).toBeGreaterThan(9.0);
+    expect(pt).toBeLessThan(9.4);
   });
 });
 
@@ -67,7 +67,7 @@ describe('sheetHtml', () => {
   const html = sheetHtml(pages, m, { print: profile.print, lang: 'cs', docTitle: '2026-0007' });
 
   it('sets an A4 page with the configured margins', () => {
-    expect(html).toContain('@page { size: A4 portrait; margin: 12mm 0; }');
+    expect(html).toContain('@page { size: A4 portrait; margin: 10.5mm 0; }');
   });
 
   it('inlines the font rather than depending on the system', () => {

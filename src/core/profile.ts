@@ -55,7 +55,7 @@ export const PrintSchema = z.object({
   font_size_pt: z.number().positive().optional(),
   /** CSS length; A4 is the only supported page for now */
   page: z.literal('A4').default('A4'),
-  margin_mm: z.object({ x: z.number().default(14), y: z.number().default(12) }).default({}),
+  margin_mm: z.object({ x: z.number().default(10), y: z.number().default(10.5) }).default({}),
   /** printed height of the logo in the header, in mm */
   logo_height_mm: z.number().positive().max(60).default(4.5),
 });

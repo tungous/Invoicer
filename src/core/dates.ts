@@ -1,9 +1,5 @@
 /** Date handling: invoices are dated, not timed. ISO in the record, localised on the sheet. */
 
-const CS_MONTHS = [
-  'ledna', 'února', 'března', 'dubna', 'května', 'června',
-  'července', 'srpna', 'září', 'října', 'listopadu', 'prosince',
-];
 const EN_MONTHS = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -18,6 +14,10 @@ export function parseIsoDate(iso: string): { y: number; m: number; d: number } {
   const m = Number(match[2]);
   const d = Number(match[3]);
   if (m < 1 || m > 12 || d < 1 || d > 31) throw new Error(`impossible date: ${iso}`);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+    throw new Error(`impossible date: ${iso}`);
+  }
   return { y, m, d };
 }
 
@@ -44,7 +44,12 @@ export function daysBetween(fromIso: string, toIso: string): number {
  * this is a convenience for the places that genuinely mean now.
  */
 export function isoToday(now?: string): string {
-  return now ?? new Date().toISOString().slice(0, 10);
+  if (now) return now;
+  const dt = new Date();
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export function addDays(iso: string, days: number): string {
