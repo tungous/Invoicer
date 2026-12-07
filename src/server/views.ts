@@ -659,6 +659,12 @@ form input:focus, form select:focus, form textarea:focus {
   outline: 0; border-color: rgba(255, 255, 255, 0.28); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08);
 }
 form textarea { min-height: 74px; resize: vertical; }
+form input[type="file"] { height: 38px; padding: 6px 10px; font-size: 12.5px; color: var(--dim); cursor: pointer; }
+form input[type="file"]::file-selector-button {
+  background: #27272a; color: var(--fg); border: 1px solid var(--line-strong);
+  border-radius: 5px; padding: 3px 10px; margin-right: 10px; font: inherit; font-size: 12px; cursor: pointer;
+}
+form input[type="file"]::file-selector-button:hover { background: #3f3f46; }
 form .field + .field { margin-top: 0; }
 form .grid { gap: 14px 16px; }
 form .hint { color: var(--faint); font-size: 12px; margin: 12px 0 0; }
@@ -2088,59 +2094,62 @@ export function settingsPage(view: SettingsView): string {
 ${banner}
 
 <form method="POST" action="/settings">
-  <section class="panel">
-    <h2>Dodavatel a bankovní údaje</h2>
-    <div class="row">
-      <div>
-        <label for="issuerName">Název / Jméno</label>
-        <input id="issuerName" name="issuerName" value="${h(profile.issuer.name)}" required>
+  <div class="grid cols-2" style="margin-top:0">
+    <section class="panel">
+      <h2>Dodavatel</h2>
+      <div class="grid cols-2" style="margin-top:0">
+        <div class="field">
+          <label for="issuerName">Název / Jméno</label>
+          <input id="issuerName" name="issuerName" value="${h(profile.issuer.name)}" required>
+        </div>
+        <div class="field">
+          <label for="legalName">Právní název</label>
+          <input id="legalName" name="legalName" value="${h(profile.issuer.legal_name ?? profile.issuer.name)}">
+        </div>
+        <div class="field">
+          <label for="ico">IČO</label>
+          <input id="ico" name="ico" value="${h(profile.issuer.ico ?? '')}">
+        </div>
+        <div class="field">
+          <label for="issuerEmail">E-mail</label>
+          <input id="issuerEmail" name="issuerEmail" value="${h(profile.issuer.email ?? '')}">
+        </div>
       </div>
-      <div>
-        <label for="legalName">Právní název</label>
-        <input id="legalName" name="legalName" value="${h(profile.issuer.legal_name ?? profile.issuer.name)}">
+      <div class="field" style="margin-top:14px">
+        <label for="issuerAddress">Adresa (jeden řádek = jeden řádek na faktuře)</label>
+        <textarea id="issuerAddress" name="issuerAddress" rows="2">${h(profile.issuer.address.join('\n'))}</textarea>
       </div>
-    </div>
-    <div class="row">
-      <div>
-        <label for="ico">IČO</label>
-        <input id="ico" name="ico" value="${h(profile.issuer.ico ?? '')}">
+    </section>
+
+    <section class="panel">
+      <h2>Bankovní údaje</h2>
+      <div class="grid cols-2" style="margin-top:0">
+        <div class="field">
+          <label for="beneficiary">Příjemce platby</label>
+          <input id="beneficiary" name="beneficiary" value="${h(profile.bank.beneficiary)}" required>
+        </div>
+        <div class="field">
+          <label for="account">Číslo účtu</label>
+          <input id="account" name="account" value="${h(profile.bank.account ?? '')}">
+        </div>
+        <div class="field">
+          <label for="iban">IBAN</label>
+          <input id="iban" name="iban" value="${h(profile.bank.iban)}" required>
+        </div>
+        <div class="field">
+          <label for="bic">BIC / Banka</label>
+          <input id="bic" name="bic" value="${h(profile.bank.bic ?? '')}">
+        </div>
       </div>
-      <div>
-        <label for="issuerEmail">E-mail</label>
-        <input id="issuerEmail" name="issuerEmail" value="${h(profile.issuer.email ?? '')}">
-      </div>
-    </div>
-    <div>
-      <label for="issuerAddress">Adresa (jeden řádek = jeden řádek na faktuře)</label>
-      <textarea id="issuerAddress" name="issuerAddress" rows="2">${h(profile.issuer.address.join('\n'))}</textarea>
-    </div>
-    <div class="row">
-      <div>
-        <label for="beneficiary">Příjemce platby</label>
-        <input id="beneficiary" name="beneficiary" value="${h(profile.bank.beneficiary)}" required>
-      </div>
-      <div>
-        <label for="account">Číslo účtu</label>
-        <input id="account" name="account" value="${h(profile.bank.account ?? '')}">
-      </div>
-    </div>
-    <div class="row">
-      <div>
-        <label for="iban">IBAN</label>
-        <input id="iban" name="iban" value="${h(profile.bank.iban)}" required>
-      </div>
-      <div>
-        <label for="bic">BIC / Banka</label>
-        <input id="bic" name="bic" value="${h(profile.bank.bic ?? '')}">
-      </div>
-    </div>
-  </section>
+    </section>
+  </div>
 
   <section class="panel">
     <h2>Šablona PDF faktury</h2>
-    <p class="dim" style="margin-top:0;margin-bottom:14px;">Vyberte výchozí terminálový vzhled, čistý vektorový styl, nebo vlastní šablonu z Adobe Illustratoru / Figmy (PDF, SVG, PNG) či HTML.</p>
-    <div class="row">
-      <div>
+    <p class="hint" style="margin:0 0 16px">Vyberte výchozí terminálový vzhled, Studio typografii, nebo vlastní šablonu z Adobe Illustratoru / Figmy či HTML.</p>
+
+    <div class="grid cols-2" style="margin-top:0">
+      <div class="field">
         <label for="template">Typ šablony</label>
         ${shadcnSelect({
           id: 'template',
@@ -2155,67 +2164,63 @@ ${banner}
           ],
         })}
       </div>
-      <div>
+      <div class="field">
         <label for="templateAccent">Akcentová barva</label>
         <input id="templateAccent" name="templateAccent" value="${h(profile.print.template_accent ?? '#18181b')}" placeholder="#18181b">
       </div>
-    </div>
-    <div class="row">
-      <div>
+      <div class="field">
         <label for="templateFile">Soubor šablony (cesta v datovém adresáři)</label>
         <input id="templateFile" name="templateFile" value="${h(profile.print.template_file ?? '')}" placeholder="templates/invoice-bg.pdf">
       </div>
-      <div>
+      <div class="field">
         <label for="tplUpload">Nahrát šablonu (.pdf, .svg, .png, .html)</label>
-        <input type="file" id="tplUpload" accept=".pdf,.svg,.png,.jpg,.jpeg,.webp,.html" style="padding:5px;">
-        <div id="tplUploadMsg" class="hint"></div>
+        <input type="file" id="tplUpload" accept=".pdf,.svg,.png,.jpg,.jpeg,.webp,.html">
+        <div id="tplUploadMsg" class="hint" style="margin-top:6px"></div>
       </div>
-    </div>
-    <div class="row">
-      <div>
+      <div class="field">
         <label for="templateFontFile">Vlastní font (cesta v datovém adresáři)</label>
         <input id="templateFontFile" name="templateFontFile" value="${h(profile.print.template_font_file ?? '')}" placeholder="templates/MyFont.woff2">
       </div>
-      <div>
+      <div class="field">
         <label for="fontUpload">Nahrát font (.woff2, .woff, .ttf, .otf)</label>
-        <input type="file" id="fontUpload" accept=".woff2,.woff,.ttf,.otf" style="padding:5px;">
-        <div id="fontUploadMsg" class="hint"></div>
+        <input type="file" id="fontUpload" accept=".woff2,.woff,.ttf,.otf">
+        <div id="fontUploadMsg" class="hint" style="margin-top:6px"></div>
       </div>
-    </div>
-    <div class="row">
-      <div>
+      <div class="field">
         <label for="templateLogoFile">Logo v patičce pro Studio šablonu</label>
         <input id="templateLogoFile" name="templateLogoFile" value="${h(profile.print.template_logo_file ?? '')}" placeholder="templates/logo.svg">
       </div>
-      <div>
+      <div class="field">
         <label for="logoUpload">Nahrát logo (.svg, .png, .jpg)</label>
-        <input type="file" id="logoUpload" accept=".svg,.png,.jpg,.jpeg,.webp" style="padding:5px;">
-        <div id="logoUploadMsg" class="hint"></div>
+        <input type="file" id="logoUpload" accept=".svg,.png,.jpg,.jpeg,.webp">
+        <div id="logoUploadMsg" class="hint" style="margin-top:6px"></div>
       </div>
     </div>
-    <div class="row" style="grid-template-columns:repeat(4, minmax(0, 1fr));">
-      <div>
+
+    <div class="grid cols-4" style="margin-top:16px">
+      <div class="field">
         <label for="offsetTop">Okraj shora (mm)</label>
         <input id="offsetTop" name="offsetTop" type="number" step="0.5" value="${offset.top}">
       </div>
-      <div>
+      <div class="field">
         <label for="offsetRight">Zprava (mm)</label>
         <input id="offsetRight" name="offsetRight" type="number" step="0.5" value="${offset.right}">
       </div>
-      <div>
+      <div class="field">
         <label for="offsetBottom">Zdola (mm)</label>
         <input id="offsetBottom" name="offsetBottom" type="number" step="0.5" value="${offset.bottom}">
       </div>
-      <div>
+      <div class="field">
         <label for="offsetLeft">Zleva (mm)</label>
         <input id="offsetLeft" name="offsetLeft" type="number" step="0.5" value="${offset.left}">
       </div>
     </div>
-    <div class="hint" style="margin-top:8px;">Tip pro Illustrator / Figmu: exportujte prázdný hlavičkový papír formátu A4 (210 × 297 mm) jako PDF nebo SVG a nastavte horní/dolní okraj podle výšky hlavičky a patičky.</div>
-    <div style="margin-top:16px;">
-      <button type="submit" class="button btn-primary">Uložit nastavení</button>
-    </div>
+    <p class="hint">Tip pro Illustrator / Figmu: pro režim <strong>Studio</strong> stačí nahrát jen logo do patičky. Pro <strong>Vlastní podklad</strong> exportujte prázdný hlavičkový papír A4 bez ukázkového textu.</p>
   </section>
+
+  <div class="actions" style="margin-top:16px">
+    <button type="submit" class="button btn-primary">Uložit nastavení</button>
+  </div>
 </form>
 
 <script>
