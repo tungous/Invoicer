@@ -12,15 +12,58 @@ An invoice service and web dashboard for a Czech OSVČ (non-VAT payer): **clean 
 
 ## Key Features
 
-- **Web Dashboard**: Overview with overall & per-year balances, rolling 12-month sparklines, month-over-month delta, interactive 12-month line chart, filterable/searchable invoice table, derived client directory (*Nová* / *Zopakovat*), and invoice detail with live status updates.
-- **macOS Desktop App**: Native Swift `WKWebView` app (`Invoicer.app`) running locally on macOS with first-run account onboarding (`user + password` stored as `scrypt` hashes in `~/Library/Application Support/Invoicer`).
-- **Customizable PDF Templates**: Classic ASCII dotted-line sheet, built-in **Modern** vector template, **Illustrator / Figma** A4 background overlay (`.pdf`, `.svg`, `.png`), or **Custom HTML** (`{{placeholders}}`).
+- **Web Dashboard**: Dark `#171717` UI with overall & per-year balances, rolling 12-month sparklines, month-over-month delta, interactive 12-month line chart, filterable/searchable invoice table, derived client directory (*Nová* / *Zopakovat*), invoice detail with live status updates, and an in-app **Nastavení** page for editing supplier/bank info and templates.
+- **macOS Desktop App**: Native Swift `WKWebView` app (`Invoicer.app`) running 100% locally on macOS with first-run account onboarding, a dedicated PDF preview window (**Uložit PDF…** & **Otevřít v Náhledu**), and local data storage under `~/Library/Application Support/Invoicer`.
+- **Customizable PDF Templates**: Built-in **Leo Template** (Swiss A4 layout with custom font & footer logo upload and zero-margin SPAYD QR), classic ASCII dotted-line sheet, **Modern** vector template, **Illustrator / Figma** A4 background overlay (`.pdf`, `.svg`, `.png`), or **Custom HTML** (`{{placeholders}}`).
 - **Multi-user Authentication**: Username + password login (`INVOICER_USER` / `INVOICER_PASSWORD`, or `INVOICER_USERS` for isolated per-user data directories), HMAC-signed `HttpOnly` session cookies, per-IP rate limiting, and logout confirmation dialog.
 - **Print-ready A4 PDF & Terminal Sheet**: Monospace ASCII-framed sheet rendered identically in the terminal, web preview, and Chromium-printed A4 PDF.
 - **Czech Standards**: ISDOC 6.0.2 XML export (validated against the vendored official XSD) and SPAYD QR payment codes.
 - **CLI**: Full CLI (`sheet`, `new`, `pdf`, `isdoc`, `list`, `status`, `ui`, `build:mac`).
 
-## Quick start
+## macOS Desktop App
+
+`Invoicer.app` runs completely locally on macOS — no NAS, server, or cloud account required.
+
+### Building a shareable `.zip` (with Node.js bundled)
+
+```sh
+npm install
+NODE_BINARY=$(which node) npm run build:mac
+```
+
+This creates:
+- `dist/mac/Invoicer.app`
+- `dist/mac/Invoicer-macOS.zip` (ready to share via AirDrop, cloud drive, or a GitHub Release)
+
+> Bundling `NODE_BINARY` embeds the Node runtime inside `Invoicer.app/Contents/Resources/runtime/node` so the recipient does not need Node.js installed. For PDF export, any Chromium-based browser (Google Chrome, Brave, Arc, Edge, or Chromium) must be installed in `/Applications`.
+
+### Installing on another Mac
+
+1. Unzip `Invoicer-macOS.zip` and drag **`Invoicer.app`** into `/Applications`.
+2. Because the app is ad-hoc signed (no Apple Developer notarization), macOS Gatekeeper may warn on first launch. Either **Right-click → Open** (twice if prompted), or run:
+   ```sh
+   xattr -cr /Applications/Invoicer.app
+   ```
+3. On first launch, create a local username and password on the `/setup` screen.
+4. Open **Nastavení** in the sidebar to enter your supplier details (name, IČO, address, bank account/IBAN) and choose your PDF template (e.g. **Leo Template** with optional custom font and logo).
+
+### Where local macOS data is stored
+
+All data stays strictly on the user's Mac in `~/Library/Application Support/Invoicer/`:
+
+```
+~/Library/Application Support/Invoicer/
+├── users.json                      # local account(s) with salted scrypt password hashes
+└── users/<username>/
+    ├── profile.yaml                # supplier info, bank details, template settings
+    ├── templates/                  # uploaded custom fonts, logos, or templates
+    └── 2026/
+        └── 2026-0001 - Client.md   # invoice records
+```
+
+To back up or move to a new Mac, copy the `~/Library/Application Support/Invoicer` folder.
+
+## Quick start (CLI & Web Server)
 
 ```sh
 npm install
