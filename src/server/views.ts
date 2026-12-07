@@ -124,15 +124,15 @@ export const STYLE = `
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 140ms; }
 :root {
   color-scheme: dark;
-  --bg: #09090b;
+  --bg: #171717;
   --fg: #fafafa;
   --dim: #a1a1aa;
   --faint: #71717a;
-  --line: #27272a;
-  --line-strong: #3f3f46;
-  --panel: #09090b;
-  --panel-elevated: #18181b;
-  --inset: #09090b;
+  --line: #2a2a2a;
+  --line-strong: #404040;
+  --panel: #171717;
+  --panel-elevated: #212121;
+  --inset: #171717;
   --accent: #fafafa;
   --info: #fbbf24;
   --good: #4ade80;
@@ -172,7 +172,7 @@ a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px
 aside.sidebar {
   width: 240px;
   flex-shrink: 0;
-  background: #09090b;
+  background: var(--bg);
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -450,7 +450,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 .chart-tip {
   position: fixed; top: 0; left: 0; z-index: 1100; pointer-events: none;
   padding: 8px 10px; border-radius: 8px; font-size: 12px;
-  background: #09090b; color: var(--fg); border: 1px solid var(--line);
+  background: var(--bg); color: var(--fg); border: 1px solid var(--line);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
   opacity: 0; transition: opacity 0.12s ease; white-space: nowrap;
   display: flex; align-items: center; gap: 8px;
@@ -547,7 +547,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 .alert-backdrop[data-open="true"] { display: flex; }
 .alert-dialog {
   width: 100%; max-width: 420px;
-  background: #09090b; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
   padding: 22px 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
   animation: dialog-in 0.14s cubic-bezier(0.16, 1, 0.3, 1);
 }

@@ -87,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.title = "Invoicer"
         window.minSize = NSSize(width: 900, height: 620)
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(red: 9/255, green: 9/255, blue: 11/255, alpha: 1)
+        window.backgroundColor = NSColor(red: 23/255, green: 23/255, blue: 23/255, alpha: 1)
         window.center()
 
         let config = WKWebViewConfiguration()
@@ -230,7 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         )
         previewWin.title = "Náhled PDF"
         previewWin.appearance = NSAppearance(named: .darkAqua)
-        previewWin.backgroundColor = NSColor(red: 9/255, green: 9/255, blue: 11/255, alpha: 1)
+        previewWin.backgroundColor = NSColor(red: 23/255, green: 23/255, blue: 23/255, alpha: 1)
         previewWin.center()
         previewWin.isReleasedWhenClosed = false
 
@@ -241,7 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let bar = NSView(frame: NSRect(x: 0, y: rect.height - barHeight, width: rect.width, height: barHeight))
         bar.autoresizingMask = [.width, .minYMargin]
         bar.wantsLayer = true
-        bar.layer?.backgroundColor = NSColor(red: 15/255, green: 15/255, blue: 18/255, alpha: 1).cgColor
+        bar.layer?.backgroundColor = NSColor(red: 23/255, green: 23/255, blue: 23/255, alpha: 1).cgColor
 
         let saveBtn = NSButton(title: "Uložit PDF…", target: self, action: #selector(handleSavePdfButton(_:)))
         saveBtn.bezelStyle = .rounded

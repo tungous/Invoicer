@@ -243,8 +243,8 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
   const cs = ctx.lang === 'cs';
   const font = customFontCss(profile);
   const family = font.family
-    ? `${font.family}, 'Helvetica Neue', Helvetica, Arial, sans-serif`
-    : `'Helvetica Neue', Helvetica, Arial, sans-serif`;
+    ? `${font.family}, 'Helvetica', 'Helvetica Neue', Arial, sans-serif`
+    : `'Helvetica', 'Helvetica Neue', Arial, sans-serif`;
   const offset = profile.print.template_offset_mm ?? { top: 6, right: 6, bottom: 6, left: 6 };
   const sheetMinHeight = Math.max(120, 297 - offset.top - offset.bottom - 0.5);
   const compactDate = (d: string) => d.replace(/\.\s+/g, '.');
@@ -307,7 +307,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
   }
   .title {
     font-size: 60pt;
-    font-weight: 400;
+    font-weight: 300;
     letter-spacing: -0.05em;
     line-height: 0.88;
     margin: 0;
@@ -358,7 +358,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
   }
   .work-title {
     font-size: 60pt;
-    font-weight: 400;
+    font-weight: 300;
     letter-spacing: -0.03em;
     line-height: 0.92;
     margin: 0;
