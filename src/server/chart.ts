@@ -194,7 +194,7 @@ export function areaChartSvg(opts: AreaChartOptions): string {
   const color = opts.color ?? '#3b82f6';
   const id = (opts.id ?? 'area').replace(/[^A-Za-z0-9_-]/g, '');
 
-  const pad = { top: 14, right: 90, bottom: 30, left: 10 };
+  const pad = { top: 14, right: 90, bottom: 30, left: 28 };
   const plotWidth = width - pad.left - pad.right;
   const plotHeight = height - pad.top - pad.bottom;
   const baseY = pad.top + plotHeight;

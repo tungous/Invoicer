@@ -159,7 +159,7 @@ a { color: var(--fg); text-decoration: none; transition: color 0.15s ease; }
 a, button, select { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 input, textarea { -webkit-tap-highlight-color: transparent; }
 a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,0.35); }
-.wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 20px 28px 80px; }
+.wrap { width: 100%; padding: 24px 28px 80px; }
 .dim { color: var(--dim); }
 .faint { color: var(--faint); }
 .amount { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -204,7 +204,7 @@ aside.sidebar {
   padding: 12px 16px 4px; white-space: nowrap; overflow: hidden;
   transition: opacity 0.14s ease;
 }
-.sidebar-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; padding: 4px 8px; }
+.sidebar-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; padding: 8px; }
 .sidebar-link {
   display: flex; align-items: center; gap: 10px;
   height: 32px; padding: 0 8px; border-radius: 6px;
@@ -239,7 +239,7 @@ header.topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 28px 0 12px;
+  padding: 0 20px 0 12px;
   gap: 12px;
 }
 .topbar-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
@@ -253,8 +253,10 @@ header.topbar {
 .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .payment-flex { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .delete-form { margin-left: auto; display: inline-flex; }
-.detail-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.detail-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 4px; }
+.detail-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .detail-header h1 { margin: 0; }
+.detail-total { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; color: var(--fg); line-height: 1.2; }
 
 @media (max-width: 760px) {
   body { font-size: 13px; }
@@ -272,7 +274,7 @@ header.topbar {
   header.topbar { padding: 10px 14px; height: 50px; }
   .wrap { padding: 14px 12px 56px; }
   .panel { padding: 13px 13px; border-radius: 10px; }
-  h1 { font-size: 19px; }
+  h1, .detail-total { font-size: 19px; }
   h2 { font-size: 12.5px; margin-bottom: 10px; }
   p.sub { font-size: 12.5px; margin-bottom: 16px; }
   .kpi { padding: 14px 14px 12px; }
@@ -463,10 +465,16 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 .btn-group .button:focus-visible { z-index: 1; position: relative; }
 
 .button.btn-primary {
+  height: 32px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 6px;
   background: var(--fg);
   color: #18181b;
   border-color: var(--fg);
+  font-size: 13px;
   font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 .button.btn-primary:hover {
   background: #e4e4e7;
@@ -778,7 +786,6 @@ try { if (localStorage.getItem('invoicer_sidebar') === 'collapsed') document.bod
       </span>
       <span class="sidebar-brand-text">${APP_NAME}</span>
     </a>
-    <div class="sidebar-group-label">Navigace</div>
     <nav class="sidebar-nav">${sidebarLinks}</nav>
     ${logoutSidebar ? `<div class="sidebar-footer">${logoutSidebar}</div>` : ''}
   </aside>
@@ -796,7 +803,7 @@ try { if (localStorage.getItem('invoicer_sidebar') === 'collapsed') document.bod
         </div>
       </div>
       <div class="topbar-actions">
-        ${opts.writable === true && opts.active !== 'new' ? '<a href="/invoices/new" class="button btn-primary">+ Nová faktura</a>' : ''}
+        ${opts.writable === true && opts.active !== 'new' ? '<a href="/invoices/new" class="button btn-primary"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Nová faktura</span></a>' : ''}
       </div>
     </header>
     <div class="wrap">
@@ -1439,11 +1446,14 @@ export function detailPage(view: DetailView): string {
     .join('');
 
   const body = `
-<div class="detail-header">
-  <h1>Faktura ${h(view.number)}</h1>
-  ${badge(view.status)}
+<div class="detail-top">
+  <div class="detail-header">
+    <h1>Faktura ${h(view.number)}</h1>
+    ${badge(view.status)}
+  </div>
+  <div class="detail-total amount">${h(view.total)}</div>
 </div>
-<p class="sub">${h(view.client)} — celkem <span class="amount">${h(view.total)}</span></p>
+<p class="sub">${h(view.client)}</p>
 
 ${
   view.drifted
