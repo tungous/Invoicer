@@ -14,14 +14,15 @@
  * Viewing a PDF or an ISDOC still writes nothing, writable or not.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, extname, join } from 'node:path';
 import { parse as parseQuery } from 'node:querystring';
+import { parse as parseYaml, stringify as toYaml } from 'yaml';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { isoToday, parseIsoDate } from '../core/dates';
 import { dec, decToFixed, decToMinor, fromMinor } from '../core/money';
 import { variableSymbol } from '../core/numbering';
-import { paymentOf } from '../core/profile';
+import { parseProfile, paymentOf } from '../core/profile';
 import { computeTotals } from '../core/totals';
 import { isdocXml } from '../export/isdoc';
 import { buildSpaydString, generateQrDataUri } from '../export/spayd';
@@ -78,6 +79,8 @@ import {
   loginPage,
   newInvoicePage,
   notFoundPage,
+  settingsPage,
+  setupPage,
 } from './views';
 
 export interface AppOptions {
@@ -97,6 +100,10 @@ export interface AppOptions {
   username?: string;
   /** per-user accounts (`user = their data`). Overrides `username`/`password` when non-empty. */
   users?: readonly UserAccount[];
+  /** enable local first-run account setup (/setup) for standalone desktop mode */
+  allowSetup?: boolean;
+  /** callback to persist a newly created local user account */
+  onCreateUser?: (opts: { username: string; password: string; issuerName?: string }) => UserAccount;
 }
 
 export interface UserAccount {
@@ -123,8 +130,9 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       usersByName.set(username, { username, password, store });
     }
   }
-  const hasAuth = usersByName.size > 0;
-  const app = Fastify({ logger: false });
+  const allowSetup = opts.allowSetup === true && typeof opts.onCreateUser === 'function';
+  let hasAuth = usersByName.size > 0 || allowSetup;
+  const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024 });
   const requestUsers = new WeakMap<FastifyRequest, UserAccount>();
   const loginLimiter = new LoginRateLimiter(10, 5 * 60 * 1000);
 
@@ -148,10 +156,14 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         path === '/health' ||
         path === '/login' ||
         path === '/logout' ||
+        (allowSetup && path === '/setup') ||
         path === '/favicon.ico' ||
         path.startsWith('/assets/')
       ) {
         return;
+      }
+      if (allowSetup && usersByName.size === 0) {
+        return reply.redirect('/setup', 302);
       }
       const cookies = parseCookies(req.headers.cookie);
       const token = cookies[COOKIE_NAME];
@@ -332,10 +344,62 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     });
   });
 
+  app.get('/setup', async (_req, reply) => {
+    if (!allowSetup) return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
+    return html(reply, setupPage({ hasExistingUsers: usersByName.size > 0 }));
+  });
+
+  app.post('/setup', async (req, reply) => {
+    if (!allowSetup || !opts.onCreateUser) {
+      return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
+    }
+    const body = readFormBody((req.body ?? {}) as Record<string, unknown>);
+    const username = (body.username ?? '').trim().toLowerCase();
+    const issuerName = (body.issuerName ?? '').trim();
+    const password = body.password ?? '';
+    const confirmPassword = body.confirmPassword ?? '';
+
+    if (password !== confirmPassword) {
+      reply.code(400);
+      return html(
+        reply,
+        setupPage({
+          error: 'Hesla se neshodují.',
+          username,
+          issuerName,
+          hasExistingUsers: usersByName.size > 0,
+        }),
+      );
+    }
+
+    try {
+      const account = opts.onCreateUser({ username, password, ...(issuerName ? { issuerName } : {}) });
+      usersByName.set(account.username, account);
+      hasAuth = true;
+      const token = createSessionToken(account.username, account.password);
+      reply
+        .header('cache-control', 'no-store')
+        .header('set-cookie', sessionCookieHeader(token, { secure: isHttps(req) }));
+      return reply.redirect('/', 302);
+    } catch (err) {
+      reply.code(400);
+      return html(
+        reply,
+        setupPage({
+          error: (err as Error).message,
+          username,
+          issuerName,
+          hasExistingUsers: usersByName.size > 0,
+        }),
+      );
+    }
+  });
+
   app.get('/login', async (req, reply) => {
     if (!hasAuth) return reply.redirect('/', 302);
+    if (allowSetup && usersByName.size === 0) return reply.redirect('/setup', 302);
     const query = req.query as Record<string, string | undefined>;
-    return html(reply, loginPage({ next: query?.next }));
+    return html(reply, loginPage({ next: query?.next, allowSetup }));
   });
 
   app.post('/login', async (req, reply) => {
@@ -362,6 +426,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
           error: 'Příliš mnoho neúspěšných pokusů. Zkuste to za chvíli.',
           next: body.next,
           username: rawUsername,
+          allowSetup,
         }),
       );
     }
@@ -377,6 +442,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
           error: 'Nesprávné uživatelské jméno nebo heslo',
           next: body.next,
           username: rawUsername,
+          allowSetup,
         }),
       );
     }
@@ -461,6 +527,119 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         ...authView(req),
       }),
     );
+  });
+
+  app.get('/settings', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
+    const query = req.query as { saved?: string };
+    return html(
+      reply,
+      settingsPage({
+        profile: activeStore.profile,
+        mark: markOf(activeStore),
+        root: activeStore.root,
+        saved: query.saved === '1',
+        writable: true,
+        ...authView(req),
+      }),
+    );
+  });
+
+  app.post('/settings', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
+    const body = readFormBody((req.body ?? {}) as Record<string, unknown>);
+    try {
+      const existing = parseYaml(readFileSync(activeStore.profilePath, 'utf8')) as Record<string, unknown>;
+      const existingIssuer = (existing.issuer ?? {}) as Record<string, unknown>;
+      const existingBank = (existing.bank ?? {}) as Record<string, unknown>;
+      const existingPrint = (existing.print ?? {}) as Record<string, unknown>;
+
+      const issuerName = (body.issuerName ?? '').trim();
+      const legalName = (body.legalName ?? '').trim();
+      const address = (body.issuerAddress ?? '')
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const template = (body.template ?? 'sheet').trim();
+      const templateFile = (body.templateFile ?? '').trim();
+      const templateAccent = (body.templateAccent ?? '#18181b').trim() || '#18181b';
+
+      const nextRaw = {
+        ...existing,
+        issuer: {
+          ...existingIssuer,
+          name: issuerName || String(existingIssuer.name ?? ''),
+          legal_name: legalName || issuerName || String(existingIssuer.name ?? ''),
+          ico: (body.ico ?? '').trim() || undefined,
+          email: (body.email ?? body.issuerEmail ?? '').trim() || undefined,
+          address,
+        },
+        bank: {
+          ...existingBank,
+          beneficiary: (body.beneficiary ?? '').trim() || String(existingBank.beneficiary ?? ''),
+          account: (body.account ?? '').trim() || undefined,
+          iban: (body.iban ?? '').trim() || String(existingBank.iban ?? ''),
+          bic: (body.bic ?? '').trim() || undefined,
+        },
+        print: {
+          ...existingPrint,
+          template,
+          template_file: templateFile || null,
+          template_accent: templateAccent,
+          template_offset_mm: {
+            top: Number(body.offsetTop ?? 44) || 0,
+            right: Number(body.offsetRight ?? 16) || 0,
+            bottom: Number(body.offsetBottom ?? 24) || 0,
+            left: Number(body.offsetLeft ?? 16) || 0,
+          },
+        },
+      };
+
+      const validated = parseProfile(nextRaw);
+      Object.defineProperty(validated, 'sourceDir', { value: activeStore.root, enumerable: false });
+      await serial(() => {
+        writeFileSync(activeStore.profilePath, toYaml(nextRaw), 'utf8');
+        activeStore.profile = validated;
+      });
+      return reply.code(303).header('location', '/settings?saved=1').send();
+    } catch (err) {
+      reply.code(400);
+      return html(
+        reply,
+        settingsPage({
+          profile: activeStore.profile,
+          mark: markOf(activeStore),
+          root: activeStore.root,
+          error: (err as Error).message,
+          writable: true,
+          ...authView(req),
+        }),
+      );
+    }
+  });
+
+  app.post('/settings/template', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
+    const payload = (req.body ?? {}) as { filename?: string; contentBase64?: string };
+    const rawName = basename(String(payload.filename ?? 'template'));
+    const ext = extname(rawName).toLowerCase();
+    const allowed = new Set(['.pdf', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.html']);
+    if (!allowed.has(ext)) {
+      return reply.code(400).send({ error: 'Nepodporovaný formát šablony. Použijte PDF, SVG, PNG, JPG nebo HTML.' });
+    }
+    const base = rawName.slice(0, rawName.length - ext.length).replace(/[^a-zA-Z0-9._-]+/g, '-') || 'template';
+    const safeName = `${base}${ext}`;
+    const bytes = Buffer.from(String(payload.contentBase64 ?? ''), 'base64');
+    if (bytes.length === 0) {
+      return reply.code(400).send({ error: 'Soubor je prázdný.' });
+    }
+    const templatesDir = join(activeStore.root, 'templates');
+    mkdirSync(templatesDir, { recursive: true });
+    writeFileSync(join(templatesDir, safeName), bytes);
+    return reply.send({ path: `templates/${safeName}` });
   });
 
   /* ------------------------------------------------------------------ writing */

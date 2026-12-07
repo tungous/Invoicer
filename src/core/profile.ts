@@ -58,6 +58,21 @@ export const PrintSchema = z.object({
   margin_mm: z.object({ x: z.number().default(10), y: z.number().default(10.5) }).default({}),
   /** printed height of the logo in the header, in mm */
   logo_height_mm: z.number().positive().max(60).default(4.5),
+  /** PDF template mode: classic ASCII sheet, modern vector HTML, Illustrator background, or custom HTML */
+  template: z.enum(['sheet', 'modern', 'illustrator', 'custom_html']).default('sheet'),
+  /** path to custom PDF/SVG/PNG/HTML template file (relative to data directory) */
+  template_file: z.string().nullable().default(null),
+  /** accent color for modern / illustrator overlay templates */
+  template_accent: z.string().default('#18181b'),
+  /** content insets in mm when overlaying onto an Illustrator PDF/SVG/PNG letterhead */
+  template_offset_mm: z
+    .object({
+      top: z.number().min(0).max(150).default(44),
+      right: z.number().min(0).max(80).default(16),
+      bottom: z.number().min(0).max(150).default(24),
+      left: z.number().min(0).max(80).default(16),
+    })
+    .default({}),
 });
 
 export const AuthSchema = z

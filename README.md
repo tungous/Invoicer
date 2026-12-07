@@ -13,10 +13,12 @@ An invoice service and web dashboard for a Czech OSVČ (non-VAT payer): **clean 
 ## Key Features
 
 - **Web Dashboard**: Overview with overall & per-year balances, rolling 12-month sparklines, month-over-month delta, interactive 12-month line chart, filterable/searchable invoice table, derived client directory (*Nová* / *Zopakovat*), and invoice detail with live status updates.
+- **macOS Desktop App**: Native Swift `WKWebView` app (`Invoicer.app`) running locally on macOS with first-run account onboarding (`user + password` stored as `scrypt` hashes in `~/Library/Application Support/Invoicer`).
+- **Customizable PDF Templates**: Classic ASCII dotted-line sheet, built-in **Modern** vector template, **Illustrator / Figma** A4 background overlay (`.pdf`, `.svg`, `.png`), or **Custom HTML** (`{{placeholders}}`).
 - **Multi-user Authentication**: Username + password login (`INVOICER_USER` / `INVOICER_PASSWORD`, or `INVOICER_USERS` for isolated per-user data directories), HMAC-signed `HttpOnly` session cookies, per-IP rate limiting, and logout confirmation dialog.
 - **Print-ready A4 PDF & Terminal Sheet**: Monospace ASCII-framed sheet rendered identically in the terminal, web preview, and Chromium-printed A4 PDF.
 - **Czech Standards**: ISDOC 6.0.2 XML export (validated against the vendored official XSD) and SPAYD QR payment codes.
-- **CLI**: Full CLI (`sheet`, `new`, `pdf`, `isdoc`, `list`, `status`, `ui`).
+- **CLI**: Full CLI (`sheet`, `new`, `pdf`, `isdoc`, `list`, `status`, `ui`, `build:mac`).
 
 ## Quick start
 

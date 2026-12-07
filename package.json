@@ -17,7 +17,8 @@
     "ui": "tsx src/cli/ui.ts",
     "list": "tsx src/cli/list.ts",
     "status": "tsx src/cli/status.ts",
-    "isdoc": "tsx src/cli/isdoc.ts"
+    "isdoc": "tsx src/cli/isdoc.ts",
+    "build:mac": "bash mac/build-app.sh"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",

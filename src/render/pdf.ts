@@ -6,15 +6,24 @@
  * The result is verified (page count and MediaBox) before it is handed back.
  */
 
+import { existsSync, readFileSync } from 'node:fs';
+import { extname } from 'node:path';
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core';
 import { PDFDocument } from 'pdf-lib';
-import type { Profile } from '../core/profile';
+import type { LoadedProfile } from '../core/profile';
 import type { Invoice } from '../core/schema';
 import { metrics } from '../layout/metrics';
 import { renderPages } from '../layout/sheet';
 import { fileBaseName } from './markdown';
 import { toSheetModel } from './model';
 import { sheetHtml } from './html';
+import {
+  buildTemplateContext,
+  loadBackgroundDataUri,
+  modernInvoiceHtml,
+  renderCustomHtmlTemplate,
+  resolveTemplatePath,
+} from './template';
 
 /** A4 in PostScript points: 210 x 297 mm. */
 export const A4_PT = { width: 595.2755905511812, height: 841.8897637795277 } as const;
@@ -57,6 +66,18 @@ async function launchBrowser(opts: PdfOptions): Promise<Browser> {
   const candidates: LaunchOptions[] = [];
   if (explicit) candidates.push({ executablePath: explicit });
   candidates.push({ channel: 'chrome' });
+  if (process.platform === 'darwin') {
+    const macBrowsers = [
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
+      '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Arc.app/Contents/MacOS/Arc',
+    ];
+    for (const p of macBrowsers) {
+      if (existsSync(p)) candidates.push({ executablePath: p });
+    }
+  }
   candidates.push({});
 
   let lastError: unknown;
@@ -124,7 +145,10 @@ async function acquireBrowser(opts: PdfOptions): Promise<Browser> {
   return sharedBrowser;
 }
 
-export async function htmlToPdf(html: string, opts: PdfOptions = {}): Promise<PdfResult> {
+export async function htmlToPdf(
+  html: string,
+  opts: PdfOptions & { transparent?: boolean } = {},
+): Promise<PdfResult> {
   const browser = await acquireBrowser(opts);
   const page = await browser.newPage();
   try {
@@ -135,7 +159,7 @@ export async function htmlToPdf(html: string, opts: PdfOptions = {}): Promise<Pd
     await page.evaluate('document.fonts.ready');
     const buffer = await page.pdf({
       preferCSSPageSize: true,
-      printBackground: true,
+      printBackground: opts.transparent !== true,
       scale: 1,
     });
 
@@ -165,11 +189,96 @@ export interface InvoicePdfResult extends PdfResult {
   fileBaseName: string;
 }
 
+async function overlayOnIllustratorPdf(
+  backgroundPdfPath: string,
+  overlayPdfBytes: Uint8Array,
+): Promise<PdfResult> {
+  const bgBytes = readFileSync(backgroundPdfPath);
+  const bgDoc = await PDFDocument.load(bgBytes);
+  const overlayDoc = await PDFDocument.load(overlayPdfBytes);
+  const outDoc = await PDFDocument.create();
+
+  const overlayPages = overlayDoc.getPages();
+  const bgPageCount = bgDoc.getPageCount();
+  for (let i = 0; i < overlayPages.length; i++) {
+    const bgIndex = Math.min(i, Math.max(bgPageCount - 1, 0));
+    const [copiedBg] = await outDoc.copyPages(bgDoc, [bgIndex]);
+    const page = outDoc.addPage(copiedBg);
+    const { width, height } = page.getSize();
+    const embeddedOverlay = await outDoc.embedPage(overlayPages[i]!);
+    page.drawPage(embeddedOverlay, { x: 0, y: 0, width, height });
+  }
+
+  const bytes = await outDoc.save();
+  const firstSize = outDoc.getPage(0).getSize();
+  return {
+    bytes,
+    pageCount: outDoc.getPageCount(),
+    widthPt: firstSize.width,
+    heightPt: firstSize.height,
+    fontNames: fontNamesOf(bytes),
+  };
+}
+
 export async function invoicePdf(
   invoice: Invoice,
-  profile: Profile,
+  profile: LoadedProfile,
   opts: InvoicePdfOptions = {},
 ): Promise<InvoicePdfResult> {
+  const templateMode = profile.print.template ?? 'sheet';
+
+  if (templateMode === 'modern') {
+    const ctx = buildTemplateContext(invoice, profile);
+    const html = modernInvoiceHtml(ctx, { accent: profile.print.template_accent });
+    const result = await htmlToPdf(html, opts);
+    return { ...result, ...(opts.includeHtml ? { html } : {}), fileBaseName: fileBaseName(invoice) };
+  }
+
+  if (templateMode === 'custom_html') {
+    if (!profile.print.template_file) {
+      throw new Error('print.template is "custom_html" but no template_file is configured');
+    }
+    const tplPath = resolveTemplatePath(profile.print.template_file, profile);
+    if (!existsSync(tplPath)) {
+      throw new Error(`Custom HTML template not found: ${profile.print.template_file}`);
+    }
+    const ctx = buildTemplateContext(invoice, profile);
+    const html = renderCustomHtmlTemplate(readFileSync(tplPath, 'utf8'), ctx);
+    const result = await htmlToPdf(html, opts);
+    return { ...result, ...(opts.includeHtml ? { html } : {}), fileBaseName: fileBaseName(invoice) };
+  }
+
+  if (templateMode === 'illustrator') {
+    if (!profile.print.template_file) {
+      throw new Error('print.template is "illustrator" but no template_file is configured');
+    }
+    const tplPath = resolveTemplatePath(profile.print.template_file, profile);
+    if (!existsSync(tplPath)) {
+      throw new Error(`Illustrator template file not found: ${profile.print.template_file}`);
+    }
+    const ctx = buildTemplateContext(invoice, profile);
+    if (extname(tplPath).toLowerCase() === '.pdf') {
+      const html = modernInvoiceHtml(ctx, {
+        accent: profile.print.template_accent,
+        transparent: true,
+        offsetMm: profile.print.template_offset_mm,
+        hideHeader: true,
+      });
+      const overlay = await htmlToPdf(html, { ...opts, transparent: true });
+      const result = await overlayOnIllustratorPdf(tplPath, overlay.bytes);
+      return { ...result, ...(opts.includeHtml ? { html } : {}), fileBaseName: fileBaseName(invoice) };
+    }
+    const backgroundDataUri = loadBackgroundDataUri(tplPath);
+    const html = modernInvoiceHtml(ctx, {
+      accent: profile.print.template_accent,
+      backgroundDataUri,
+      offsetMm: profile.print.template_offset_mm,
+      hideHeader: true,
+    });
+    const result = await htmlToPdf(html, opts);
+    return { ...result, ...(opts.includeHtml ? { html } : {}), fileBaseName: fileBaseName(invoice) };
+  }
+
   const m = metrics({
     W: profile.print.cols,
     H: profile.print.rows,

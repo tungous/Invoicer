@@ -11,6 +11,7 @@
 import { formatDate } from '../core/dates';
 import { dec, decToMinor, formatMinor, localeFor } from '../core/money';
 import type { ClientRecord } from '../invoice/clients';
+import type { Profile } from '../core/profile';
 import { currencyTotals, type CurrencyTotal, type Dashboard, type Outstanding } from '../invoice/summary';
 import type { RecordSummary } from '../invoice/store';
 import { areaChartSvg, barChartAscii, escapeXml as h, type Bar } from './chart';
@@ -775,6 +776,7 @@ const RAIL_ICON: Record<string, string> = {
   invoices: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>',
   clients: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
   new: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>',
+  settings: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
   logout: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
 };
 
@@ -783,7 +785,12 @@ export function layout(opts: LayoutOptions): string {
     { href: '/', label: 'Přehled', key: 'overview' },
     { href: '/invoices', label: 'Faktury', key: 'invoices' },
     { href: '/clients', label: 'Klienti', key: 'clients' },
-    ...(opts.writable === true ? [{ href: '/invoices/new', label: 'Nová faktura', key: 'new' }] : []),
+    ...(opts.writable === true
+      ? [
+          { href: '/invoices/new', label: 'Nová faktura', key: 'new' },
+          { href: '/settings', label: 'Nastavení', key: 'settings' },
+        ]
+      : []),
   ];
   const activeLabel = navItems.find((i) => i.key === opts.active)?.label ?? 'Přehled';
 
@@ -2045,7 +2052,245 @@ ${problems}
   });
 }
 
-export function loginPage(opts: { error?: string; next?: string; username?: string } = {}): string {
+export interface SettingsView {
+  profile: Profile;
+  mark: string;
+  root: string;
+  saved?: boolean;
+  error?: string;
+  writable?: boolean;
+  authenticated?: boolean;
+  username?: string;
+}
+
+export function settingsPage(view: SettingsView): string {
+  const { profile } = view;
+  const tpl = profile.print.template ?? 'sheet';
+  const offset = profile.print.template_offset_mm ?? { top: 44, right: 16, bottom: 24, left: 16 };
+  const banner = view.saved
+    ? `<div class="panel" style="border-color:rgba(74,222,128,0.35);background:rgba(74,222,128,0.08);color:var(--good);margin-bottom:16px;">Nastavení bylo uloženo.</div>`
+    : view.error
+      ? `<div class="errors"><ul><li>${h(view.error)}</li></ul></div>`
+      : '';
+
+  const body = `
+<h1>Nastavení</h1>
+<p class="sub">Profil dodavatele, bankovní údaje a šablona PDF faktury.</p>
+${banner}
+
+<form method="POST" action="/settings">
+  <section class="panel">
+    <h2>Dodavatel a bankovní údaje</h2>
+    <div class="row">
+      <div>
+        <label for="issuerName">Název / Jméno</label>
+        <input id="issuerName" name="issuerName" value="${h(profile.issuer.name)}" required>
+      </div>
+      <div>
+        <label for="legalName">Právní název</label>
+        <input id="legalName" name="legalName" value="${h(profile.issuer.legal_name ?? profile.issuer.name)}">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="ico">IČO</label>
+        <input id="ico" name="ico" value="${h(profile.issuer.ico ?? '')}">
+      </div>
+      <div>
+        <label for="issuerEmail">E-mail</label>
+        <input id="issuerEmail" name="issuerEmail" value="${h(profile.issuer.email ?? '')}">
+      </div>
+    </div>
+    <div>
+      <label for="issuerAddress">Adresa (jeden řádek = jeden řádek na faktuře)</label>
+      <textarea id="issuerAddress" name="issuerAddress" rows="2">${h(profile.issuer.address.join('\n'))}</textarea>
+    </div>
+    <div class="row">
+      <div>
+        <label for="beneficiary">Příjemce platby</label>
+        <input id="beneficiary" name="beneficiary" value="${h(profile.bank.beneficiary)}" required>
+      </div>
+      <div>
+        <label for="account">Číslo účtu</label>
+        <input id="account" name="account" value="${h(profile.bank.account ?? '')}">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="iban">IBAN</label>
+        <input id="iban" name="iban" value="${h(profile.bank.iban)}" required>
+      </div>
+      <div>
+        <label for="bic">BIC / Banka</label>
+        <input id="bic" name="bic" value="${h(profile.bank.bic ?? '')}">
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Šablona PDF faktury</h2>
+    <p class="dim" style="margin-top:0;margin-bottom:14px;">Vyberte výchozí terminálový vzhled, čistý vektorový styl, nebo vlastní šablonu z Adobe Illustratoru / Figmy (PDF, SVG, PNG) či HTML.</p>
+    <div class="row">
+      <div>
+        <label for="template">Typ šablony</label>
+        ${shadcnSelect({
+          id: 'template',
+          name: 'template',
+          value: tpl,
+          options: [
+            ['sheet', 'Terminálová (tečkovaná, výchozí)'],
+            ['modern', 'Moderní vektorová'],
+            ['illustrator', 'Vlastní podklad (Illustrator PDF / SVG / PNG)'],
+            ['custom_html', 'Vlastní HTML šablona (.html)'],
+          ],
+        })}
+      </div>
+      <div>
+        <label for="templateAccent">Akcentová barva</label>
+        <input id="templateAccent" name="templateAccent" value="${h(profile.print.template_accent ?? '#18181b')}" placeholder="#18181b">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="templateFile">Soubor šablony (cesta v datovém adresáři)</label>
+        <input id="templateFile" name="templateFile" value="${h(profile.print.template_file ?? '')}" placeholder="templates/invoice-bg.pdf">
+      </div>
+      <div>
+        <label for="tplUpload">Nahrát šablonu z počítače (.pdf, .svg, .png, .html)</label>
+        <input type="file" id="tplUpload" accept=".pdf,.svg,.png,.jpg,.jpeg,.webp,.html" style="padding:5px;">
+        <div id="tplUploadMsg" class="hint"></div>
+      </div>
+    </div>
+    <div class="row" style="grid-template-columns:repeat(4, minmax(0, 1fr));">
+      <div>
+        <label for="offsetTop">Okraj shora (mm)</label>
+        <input id="offsetTop" name="offsetTop" type="number" step="0.5" value="${offset.top}">
+      </div>
+      <div>
+        <label for="offsetRight">Zprava (mm)</label>
+        <input id="offsetRight" name="offsetRight" type="number" step="0.5" value="${offset.right}">
+      </div>
+      <div>
+        <label for="offsetBottom">Zdola (mm)</label>
+        <input id="offsetBottom" name="offsetBottom" type="number" step="0.5" value="${offset.bottom}">
+      </div>
+      <div>
+        <label for="offsetLeft">Zleva (mm)</label>
+        <input id="offsetLeft" name="offsetLeft" type="number" step="0.5" value="${offset.left}">
+      </div>
+    </div>
+    <div class="hint" style="margin-top:8px;">Tip pro Illustrator / Figmu: exportujte prázdný hlavičkový papír formátu A4 (210 × 297 mm) jako PDF nebo SVG a nastavte horní/dolní okraj podle výšky hlavičky a patičky.</div>
+    <div style="margin-top:16px;">
+      <button type="submit" class="button btn-primary">Uložit nastavení</button>
+    </div>
+  </section>
+</form>
+
+<script>
+(function() {
+  var fileInput = document.getElementById('tplUpload');
+  var msg = document.getElementById('tplUploadMsg');
+  var targetInput = document.getElementById('templateFile');
+  if (!fileInput || !msg || !targetInput) return;
+  fileInput.addEventListener('change', function() {
+    var f = fileInput.files && fileInput.files[0];
+    if (!f) return;
+    msg.textContent = 'Nahrávám ' + f.name + '...';
+    var reader = new FileReader();
+    reader.onload = function() {
+      var res = String(reader.result || '');
+      var idx = res.indexOf(',');
+      var b64 = idx >= 0 ? res.slice(idx + 1) : '';
+      fetch('/settings/template', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ filename: f.name, contentBase64: b64 })
+      })
+      .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
+      .then(function(x) {
+        if (!x.ok) {
+          msg.textContent = x.d.error || 'Nahrání selhalo.';
+          return;
+        }
+        targetInput.value = x.d.path;
+        msg.textContent = 'Nahráno: ' + x.d.path + ' (klikněte na Uložit nastavení)';
+      })
+      .catch(function() { msg.textContent = 'Nahrání selhalo.'; });
+    };
+    reader.readAsDataURL(f);
+  });
+})();
+</script>`;
+
+  return layout({
+    title: `${view.mark} · Nastavení`,
+    active: 'settings',
+    mark: view.mark,
+    body,
+    footer: `${h(view.root)}`,
+    ...(view.writable === true ? { writable: true } : {}),
+    ...(view.authenticated === true ? { authenticated: true } : {}),
+    ...(view.username ? { username: view.username } : {}),
+  });
+}
+
+export function setupPage(opts: { error?: string; username?: string; issuerName?: string; hasExistingUsers?: boolean } = {}): string {
+  const errorBanner = opts.error
+    ? `<div style="background:rgba(248,81,73,0.15);border:1px solid #f85149;color:#ff7b72;padding:10px 14px;border-radius:6px;font-size:13px;margin-bottom:16px;text-align:center;">${h(opts.error)}</div>`
+    : '';
+  const loginLink = opts.hasExistingUsers
+    ? `<p style="margin:14px 0 0;text-align:center;font-size:12.5px;color:var(--dim);">Máte už účet? <a href="/login">Přihlásit se</a></p>`
+    : '';
+
+  return `<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoicer · Vytvoření účtu</title>
+<link rel="icon" type="image/png" href="/assets/logo.png">
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+  body { display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: var(--bg); }
+  .login-card { width: 100%; max-width: 390px; padding: 32px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,0.55); }
+  .login-btn { width: 100%; padding: 10px; background: var(--fg); color: var(--bg); border: none; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; margin-top: 16px; transition: opacity 0.15s; }
+  .login-btn:hover { opacity: 0.9; }
+</style>
+</head>
+<body>
+  <div class="login-card">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+      <img src="/assets/logo.png" class="nav-logo" alt="" width="20" height="20" onerror="this.style.display='none'">
+      <h1 style="font-size:18px;margin:0;letter-spacing:-0.02em;">Vítejte v Invoiceru</h1>
+    </div>
+    <p style="margin:0 0 20px;font-size:13px;color:var(--dim);">Vytvořte si místní účet (uživatel + heslo). Vaše faktury a šablony budou uloženy bezpečně pod tímto účtem.</p>
+    ${errorBanner}
+    <form method="POST" action="/setup">
+      <div style="margin-bottom:14px;">
+        <label for="username" style="display:block;font-size:13px;font-weight:500;color:var(--fg);margin-bottom:6px;">Uživatelské jméno</label>
+        <input type="text" id="username" name="username" value="${h(opts.username ?? '')}" required autocomplete="username" autocapitalize="none" spellcheck="false" autofocus placeholder="např. karel" style="width:100%;height:38px;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font-size:14px;outline:none;box-sizing:border-box;">
+      </div>
+      <div style="margin-bottom:14px;">
+        <label for="issuerName" style="display:block;font-size:13px;font-weight:500;color:var(--fg);margin-bottom:6px;">Jméno nebo název studia (volitelné)</label>
+        <input type="text" id="issuerName" name="issuerName" value="${h(opts.issuerName ?? '')}" placeholder="např. Karel Novák" style="width:100%;height:38px;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font-size:14px;outline:none;box-sizing:border-box;">
+      </div>
+      <div style="margin-bottom:14px;">
+        <label for="password" style="display:block;font-size:13px;font-weight:500;color:var(--fg);margin-bottom:6px;">Heslo (min. 6 znaků)</label>
+        <input type="password" id="password" name="password" required minlength="6" autocomplete="new-password" style="width:100%;height:38px;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font-size:14px;outline:none;box-sizing:border-box;">
+      </div>
+      <div style="margin-bottom:14px;">
+        <label for="confirmPassword" style="display:block;font-size:13px;font-weight:500;color:var(--fg);margin-bottom:6px;">Potvrzení hesla</label>
+        <input type="password" id="confirmPassword" name="confirmPassword" required minlength="6" autocomplete="new-password" style="width:100%;height:38px;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font-size:14px;outline:none;box-sizing:border-box;">
+      </div>
+      <button type="submit" class="login-btn">Vytvořit účet a začít</button>
+    </form>
+    ${loginLink}
+  </div>
+</body>
+</html>`;
+}
+
+export function loginPage(opts: { error?: string; next?: string; username?: string; allowSetup?: boolean } = {}): string {
   const errorBanner = opts.error
     ? `<div style="background:rgba(248,81,73,0.15);border:1px solid #f85149;color:#ff7b72;padding:10px 14px;border-radius:6px;font-size:13px;margin-bottom:16px;text-align:center;">${h(opts.error)}</div>`
     : '';
@@ -2115,6 +2360,7 @@ export function loginPage(opts: { error?: string; next?: string; username?: stri
       </div>
       <button type="submit" class="login-btn">Přihlásit se</button>
     </form>
+    ${opts.allowSetup ? `<p style="margin:14px 0 0;text-align:center;font-size:12.5px;color:var(--dim);">Nový uživatel? <a href="/setup">Vytvořit místní účet</a></p>` : ''}
   </div>
 </body>
 </html>`;
