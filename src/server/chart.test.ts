@@ -120,12 +120,10 @@ describe('barChartAscii', () => {
 });
 
 describe('areaChartSvg', () => {
-  it('renders a smooth monotone curve, gradient fill, and interactive hit targets', () => {
+  it('renders a smooth monotone line and interactive hit targets', () => {
     const svg = areaChartSvg({ bars, format, title: 'Fakturováno', color: '#3b82f6', id: 'czk' });
     expect(svg.startsWith('<svg')).toBe(true);
-    expect(svg).toContain('area-grad-czk');
     expect(svg).toContain('class="area-line"');
-    expect(svg).toContain('class="area-fill"');
     expect(svg.match(/class="area-hit"/g)).toHaveLength(3);
     expect(svg).toContain('<title>úno 2026: 50,00 Kč</title>');
   });

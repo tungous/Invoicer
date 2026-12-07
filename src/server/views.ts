@@ -239,7 +239,7 @@ header.topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px 0 12px;
+  padding: 0 28px 0 12px;
   gap: 12px;
 }
 .topbar-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
@@ -465,14 +465,14 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 .btn-group .button:focus-visible { z-index: 1; position: relative; }
 
 .button.btn-primary {
-  height: 32px;
-  padding: 0 12px;
-  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  gap: 5px;
   border-radius: 6px;
   background: var(--fg);
   color: #18181b;
   border-color: var(--fg);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
