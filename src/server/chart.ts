@@ -96,7 +96,8 @@ export function barChartSvg(opts: BarChartOptions): string {
     parts.push(
       `<rect class="chart-bar${now ? ' chart-bar-now' : ''}" x="${x.toFixed(1)}"` +
         ` y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}"` +
-        ` height="${Math.max(barHeight, bar.value > 0n ? 1.5 : 0).toFixed(1)}">` +
+        ` height="${Math.max(barHeight, bar.value > 0n ? 1.5 : 0).toFixed(1)}"` +
+        ` data-label="${escapeXml(bar.label)}" data-value="${escapeXml(bar.display)}">` +
         `<title>${escapeXml(`${bar.label}: ${bar.display}`)}</title></rect>`,
     );
     // with narrow bars only every other month label fits
