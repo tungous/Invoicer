@@ -1,11 +1,13 @@
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
 import WebKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var window: NSWindow!
     private var webView: WKWebView!
     private var previewWindows: [NSWindow] = []
+    private var previewUrls: [ObjectIdentifier: URL] = [:]
     private var serverProcess: Process?
     private var baseURL: URL?
 
@@ -232,21 +234,97 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         previewWin.center()
         previewWin.isReleasedWhenClosed = false
 
-        let previewWeb = WKWebView(frame: rect, configuration: configuration)
+        let container = NSView(frame: rect)
+        container.autoresizingMask = [.width, .height]
+
+        let barHeight: CGFloat = 44
+        let bar = NSView(frame: NSRect(x: 0, y: rect.height - barHeight, width: rect.width, height: barHeight))
+        bar.autoresizingMask = [.width, .minYMargin]
+        bar.wantsLayer = true
+        bar.layer?.backgroundColor = NSColor(red: 15/255, green: 15/255, blue: 18/255, alpha: 1).cgColor
+
+        let saveBtn = NSButton(title: "Uložit PDF…", target: self, action: #selector(handleSavePdfButton(_:)))
+        saveBtn.bezelStyle = .rounded
+        saveBtn.frame = NSRect(x: 14, y: 8, width: 110, height: 28)
+        saveBtn.tag = Int(bitPattern: ObjectIdentifier(previewWin))
+
+        let openPreviewBtn = NSButton(title: "Otevřít v Náhledu", target: self, action: #selector(handleOpenInPreviewButton(_:)))
+        openPreviewBtn.bezelStyle = .rounded
+        openPreviewBtn.frame = NSRect(x: 132, y: 8, width: 145, height: 28)
+        openPreviewBtn.tag = Int(bitPattern: ObjectIdentifier(previewWin))
+
+        bar.addSubview(saveBtn)
+        bar.addSubview(openPreviewBtn)
+
+        let previewWeb = WKWebView(frame: NSRect(x: 0, y: 0, width: rect.width, height: rect.height - barHeight), configuration: configuration)
+        previewWeb.autoresizingMask = [.width, .height]
         previewWeb.navigationDelegate = self
         previewWeb.uiDelegate = self
-        previewWin.contentView = previewWeb
+
+        container.addSubview(previewWeb)
+        container.addSubview(bar)
+        previewWin.contentView = container
         previewWin.makeKeyAndOrderFront(nil)
+
         previewWindows.append(previewWin)
+        previewUrls[ObjectIdentifier(previewWin)] = url
         NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification,
             object: previewWin,
             queue: .main
         ) { [weak self, weak previewWin] _ in
             guard let self = self, let win = previewWin else { return }
+            self.previewUrls.removeValue(forKey: ObjectIdentifier(win))
             self.previewWindows.removeAll { $0 === win }
         }
         previewWeb.load(URLRequest(url: url))
+    }
+
+    private func fetchPdfData(from url: URL, completion: @escaping (Data?, String) -> Void) {
+        let comps = url.pathComponents
+        let invoiceNum = comps.count >= 3 ? comps[comps.count - 2] : "faktura"
+        let suggested = "\(invoiceNum).pdf"
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+            var req = URLRequest(url: url)
+            let headerFields = HTTPCookie.requestHeaderFields(with: cookies)
+            for (k, v) in headerFields {
+                req.setValue(v, forHTTPHeaderField: k)
+            }
+            URLSession.shared.dataTask(with: req) { data, _, _ in
+                DispatchQueue.main.async {
+                    completion(data, suggested)
+                }
+            }.resume()
+        }
+    }
+
+    @objc private func handleSavePdfButton(_ sender: NSButton) {
+        guard let win = sender.window, let url = previewUrls[ObjectIdentifier(win)] else { return }
+        fetchPdfData(from: url) { data, suggested in
+            guard let data = data else { return }
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = suggested
+            panel.allowedContentTypes = [.pdf]
+            panel.beginSheetModal(for: win) { result in
+                if result == .OK, let dest = panel.url {
+                    try? data.write(to: dest)
+                }
+            }
+        }
+    }
+
+    @objc private func handleOpenInPreviewButton(_ sender: NSButton) {
+        guard let win = sender.window, let url = previewUrls[ObjectIdentifier(win)] else { return }
+        fetchPdfData(from: url) { data, suggested in
+            guard let data = data else { return }
+            let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(suggested)
+            do {
+                try data.write(to: tmp)
+                NSWorkspace.shared.open(tmp)
+            } catch {
+                // ignore write failure
+            }
+        }
     }
 
     func webView(
@@ -296,6 +374,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         decisionHandler(.allow)
     }
 
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         download.delegate = self
     }
@@ -306,9 +388,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         suggestedFilename: String,
         completionHandler: @escaping (URL?) -> Void
     ) {
+        let hostWin = previewWindows.last ?? window!
         let panel = NSSavePanel()
         panel.nameFieldStringValue = suggestedFilename
-        panel.beginSheetModal(for: window) { result in
+        panel.beginSheetModal(for: hostWin) { result in
             completionHandler(result == .OK ? panel.url : nil)
         }
     }

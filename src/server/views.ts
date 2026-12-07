@@ -659,12 +659,9 @@ form input:focus, form select:focus, form textarea:focus {
   outline: 0; border-color: rgba(255, 255, 255, 0.28); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08);
 }
 form textarea { min-height: 74px; resize: vertical; }
-form input[type="file"] { height: 38px; padding: 6px 10px; font-size: 12.5px; color: var(--dim); cursor: pointer; }
-form input[type="file"]::file-selector-button {
-  background: #27272a; color: var(--fg); border: 1px solid var(--line-strong);
-  border-radius: 5px; padding: 3px 10px; margin-right: 10px; font: inherit; font-size: 12px; cursor: pointer;
-}
-form input[type="file"]::file-selector-button:hover { background: #3f3f46; }
+.file-picker { display: flex; align-items: center; gap: 10px; min-height: 38px; }
+.file-btn { flex-shrink: 0; height: 38px; padding: 0 12px; font-size: 13px; gap: 6px; }
+.file-status { font-size: 12.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 form .field + .field { margin-top: 0; }
 form .grid { gap: 14px 16px; }
 form .hint { color: var(--faint); font-size: 12px; margin: 12px 0 0; }
@@ -2157,7 +2154,7 @@ ${banner}
           value: tpl,
           options: [
             ['sheet', 'Terminálová (tečkovaná, výchozí)'],
-            ['studio', 'Studio (čistá typografie + logo dole)'],
+            ['studio', 'Leo Template (čistá typografie + logo dole)'],
             ['modern', 'Moderní vektorová'],
             ['illustrator', 'Vlastní podklad (Illustrator PDF / SVG / PNG)'],
             ['custom_html', 'Vlastní HTML šablona (.html)'],
@@ -2174,8 +2171,11 @@ ${banner}
       </div>
       <div class="field">
         <label for="tplUpload">Nahrát šablonu (.pdf, .svg, .png, .html)</label>
-        <input type="file" id="tplUpload" accept=".pdf,.svg,.png,.jpg,.jpeg,.webp,.html">
-        <div id="tplUploadMsg" class="hint" style="margin-top:6px"></div>
+        <div class="file-picker">
+          <input type="file" id="tplUpload" class="sr-only" accept=".pdf,.svg,.png,.jpg,.jpeg,.webp,.html">
+          <label for="tplUpload" class="button file-btn" style="margin:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Vybrat soubor</span></label>
+          <span id="tplUploadMsg" class="file-status">Žádný soubor</span>
+        </div>
       </div>
       <div class="field">
         <label for="templateFontFile">Vlastní font (cesta v datovém adresáři)</label>
@@ -2183,17 +2183,23 @@ ${banner}
       </div>
       <div class="field">
         <label for="fontUpload">Nahrát font (.woff2, .woff, .ttf, .otf)</label>
-        <input type="file" id="fontUpload" accept=".woff2,.woff,.ttf,.otf">
-        <div id="fontUploadMsg" class="hint" style="margin-top:6px"></div>
+        <div class="file-picker">
+          <input type="file" id="fontUpload" class="sr-only" accept=".woff2,.woff,.ttf,.otf">
+          <label for="fontUpload" class="button file-btn" style="margin:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Vybrat soubor</span></label>
+          <span id="fontUploadMsg" class="file-status">Žádný soubor</span>
+        </div>
       </div>
       <div class="field">
-        <label for="templateLogoFile">Logo v patičce pro Studio šablonu</label>
+        <label for="templateLogoFile">Logo v patičce pro Leo Template</label>
         <input id="templateLogoFile" name="templateLogoFile" value="${h(profile.print.template_logo_file ?? '')}" placeholder="templates/logo.svg">
       </div>
       <div class="field">
         <label for="logoUpload">Nahrát logo (.svg, .png, .jpg)</label>
-        <input type="file" id="logoUpload" accept=".svg,.png,.jpg,.jpeg,.webp">
-        <div id="logoUploadMsg" class="hint" style="margin-top:6px"></div>
+        <div class="file-picker">
+          <input type="file" id="logoUpload" class="sr-only" accept=".svg,.png,.jpg,.jpeg,.webp">
+          <label for="logoUpload" class="button file-btn" style="margin:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Vybrat soubor</span></label>
+          <span id="logoUploadMsg" class="file-status">Žádný soubor</span>
+        </div>
       </div>
     </div>
 
@@ -2215,7 +2221,7 @@ ${banner}
         <input id="offsetLeft" name="offsetLeft" type="number" step="0.5" value="${offset.left}">
       </div>
     </div>
-    <p class="hint">Tip pro Illustrator / Figmu: pro režim <strong>Studio</strong> stačí nahrát jen logo do patičky. Pro <strong>Vlastní podklad</strong> exportujte prázdný hlavičkový papír A4 bez ukázkového textu.</p>
+    <p class="hint">Tip pro Illustrator / Figmu: pro režim <strong>Leo Template</strong> stačí nahrát jen logo do patičky. Pro <strong>Vlastní podklad</strong> exportujte prázdný hlavičkový papír A4 bez ukázkového textu.</p>
   </section>
 
   <div class="actions" style="margin-top:16px">

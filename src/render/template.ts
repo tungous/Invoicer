@@ -306,7 +306,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     font-weight: 400;
     letter-spacing: -0.035em;
     line-height: 0.92;
-    margin: 0;
+    margin: 0 0 0 -2.5pt;
   }
   .head-right { text-align: right; }
   .head-date {
@@ -356,7 +356,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     font-weight: 400;
     letter-spacing: -0.03em;
     line-height: 0.96;
-    margin: 0;
+    margin: 0 0 0 -2pt;
   }
   .work-price {
     font-size: 18pt;
