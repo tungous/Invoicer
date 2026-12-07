@@ -246,7 +246,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     ? `${font.family}, 'Helvetica Neue', Helvetica, Arial, sans-serif`
     : `'Helvetica Neue', Helvetica, Arial, sans-serif`;
   const offset = profile.print.template_offset_mm ?? { top: 6, right: 6, bottom: 6, left: 6 };
-  const sheetMinHeight = Math.max(120, 297 - offset.top - offset.bottom - 6);
+  const sheetMinHeight = Math.max(120, 297 - offset.top - offset.bottom - 0.5);
   const compactDate = (d: string) => d.replace(/\.\s+/g, '.');
   const vatText = ctx.issuer.vatNote ? (cs ? 'Neplátce DPH' : ctx.issuer.vatNote) : '';
 
@@ -301,20 +301,20 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    padding-bottom: 3.5mm;
+    padding-bottom: 3mm;
     border-bottom: 0.6pt solid #888888;
-    margin-bottom: 8mm;
+    margin-bottom: 6mm;
   }
   .title {
-    font-size: 46pt;
+    font-size: 48pt;
     font-weight: 400;
     letter-spacing: -0.035em;
-    line-height: 0.92;
+    line-height: 0.9;
     margin: 0;
   }
   .head-right { text-align: right; }
   .head-date {
-    font-size: 20pt;
+    font-size: 21pt;
     font-weight: 400;
     letter-spacing: -0.02em;
     line-height: 1.05;
@@ -322,7 +322,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     font-variant-numeric: tabular-nums;
   }
   .head-num {
-    font-size: 9pt;
+    font-size: 10pt;
     color: #222222;
     margin-top: 2px;
     font-variant-numeric: tabular-nums;
@@ -331,21 +331,21 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 14mm;
-    margin-bottom: 8mm;
+    margin-bottom: 10mm;
   }
   .sec-title {
-    font-size: 12.5pt;
+    font-size: 14pt;
     font-weight: 400;
-    margin: 0 0 3.5mm 0;
+    margin: 0 0 3mm 0;
     color: #111111;
   }
   .kv {
     display: grid;
-    grid-template-columns: 28mm 1fr;
+    grid-template-columns: 34mm 1fr;
     column-gap: 4mm;
-    row-gap: 1.2mm;
-    font-size: 9pt;
-    line-height: 1.38;
+    row-gap: 0.4mm;
+    font-size: 10.5pt;
+    line-height: 1.28;
   }
   .kv-k { color: #222222; }
   .kv-v { color: #111111; font-variant-numeric: tabular-nums; }
@@ -353,18 +353,18 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-top: 8mm;
+    margin-top: 11mm;
     margin-bottom: 2.5mm;
   }
   .work-title {
-    font-size: 40pt;
+    font-size: 44pt;
     font-weight: 400;
     letter-spacing: -0.03em;
-    line-height: 0.96;
+    line-height: 0.94;
     margin: 0;
   }
   .work-price {
-    font-size: 18pt;
+    font-size: 20pt;
     font-weight: 400;
     letter-spacing: -0.015em;
   }
@@ -379,36 +379,37 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     justify-content: space-between;
     align-items: baseline;
     gap: 10mm;
-    padding: 1.6mm 0;
-    font-size: 9.5pt;
+    padding: 1.4mm 0;
+    font-size: 10.5pt;
+    line-height: 1.3;
   }
-  .item-sub { font-size: 8pt; color: #555555; margin-top: 0.5mm; }
+  .item-sub { font-size: 8.5pt; color: #555555; margin-top: 0.5mm; }
   .item-price { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .after-rule {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-top: 3mm;
+    margin-top: 3.5mm;
     page-break-inside: avoid;
   }
   .qr {
-    width: 34mm;
-    height: 34mm;
-    margin-top: 5mm;
+    width: 35mm;
+    height: 35mm;
+    margin-top: 9mm;
     margin-left: 0;
     display: block;
   }
   .total-col { text-align: right; }
   .total-val {
-    font-size: 15pt;
+    font-size: 15.5pt;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
-    line-height: 1.2;
+    line-height: 1.15;
   }
   .vat-note {
-    font-size: 9pt;
+    font-size: 10pt;
     color: #222222;
-    margin-top: 1mm;
+    margin-top: 0.8mm;
   }
   .notes {
     margin-top: 5mm;
