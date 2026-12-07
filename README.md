@@ -28,7 +28,8 @@ An invoice service and web dashboard for a Czech OSVČ (non-VAT payer): **clean 
 
 ```sh
 npm install
-NODE_BINARY=$(which node) npm run build:mac
+# Download a standalone Node.js binary from nodejs.org (Homebrew node is dynamically linked)
+NODE_BINARY=/path/to/standalone/node npm run build:mac
 ```
 
 This creates:
