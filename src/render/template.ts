@@ -296,7 +296,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
   .head {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: flex-end;
     padding-bottom: 3.5mm;
     border-bottom: 0.6pt solid #888888;
     margin-bottom: 7mm;
@@ -314,6 +314,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     font-weight: 400;
     letter-spacing: -0.02em;
     line-height: 1.05;
+    margin-right: -1.5pt;
     font-variant-numeric: tabular-nums;
   }
   .head-num {
@@ -390,6 +391,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     width: 34mm;
     height: 34mm;
     margin-top: 5mm;
+    margin-left: -2.8mm;
     display: block;
   }
   .total-col { text-align: right; }
