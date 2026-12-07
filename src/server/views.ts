@@ -371,12 +371,13 @@ p.sub { margin: 0 0 22px; color: var(--dim); font-size: 13.5px; }
 .kpi-spark { display: block; width: 100%; height: 42px; margin-top: 2px; overflow: visible; }
 .overview-grid { display: grid; grid-template-columns: minmax(250px, 1fr) 2fr; gap: 12px; align-items: stretch; }
 .overview-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.overview-kpis > .panel { margin-top: 0; }
 .summary-card { display: flex; flex-direction: column; padding: 18px 20px; margin-top: 0; }
 .summary-label { display: flex; align-items: center; gap: 7px; color: var(--dim); font-size: 13px; font-weight: 500; }
 .summary-label svg { width: 15px; height: 15px; color: var(--faint); flex-shrink: 0; }
 .summary-label .badge { margin-left: auto; }
-.summary-value { font-family: var(--mono); font-size: 28px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; margin: 14px 0 18px; }
-.summary-breakdown { background: rgba(255, 255, 255, 0.025); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: auto; }
+.summary-value { font-family: var(--mono); font-size: 26px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.2; margin: 12px 0 14px; }
+.summary-breakdown { background: rgba(255, 255, 255, 0.025); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: 4px; }
 .summary-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13px; color: var(--dim); }
 .summary-line .mono { color: var(--fg); font-variant-numeric: tabular-nums; }
 
