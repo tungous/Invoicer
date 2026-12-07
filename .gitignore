@@ -6,3 +6,5 @@ out/
 coverage/
 desktop.ini
 docker/.env
+session.json
+.impeccable/

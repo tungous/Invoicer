@@ -1,26 +1,28 @@
-# invoicer
+# Invoicer
 
-An invoice service for a Czech OSVČ who is not a VAT payer: **chat in, print-ready
-A4 PDF out**.
+An invoice service and web dashboard for a Czech OSVČ (non-VAT payer): **clean web UI, CLI & MCP server in, print-ready A4 PDF & ISDOC e-invoice out**.
 
-A chat turn calls `draft_invoice`, which writes the real structured record — a
-markdown file whose YAML front matter *is* the invoice — and hands back the
-rendered terminal sheet so you can see exactly what was saved. A second call,
-`render_invoice`, produces the PDF from that record and verifies both sides:
-the stored sheet must still match the front matter, and the page must be exactly
-A4.
+![Invoicer Overview](docs/screenshots/overview.png)
 
-The sheet is the interesting part. It is **text, not borders**: an ASCII terminal
-sheet in a dashed box, drawn from real monospace cells, printed in pure black on
-white. The `[ Faktura ]` title, the dashed rules and the right-aligned amount
-columns are all characters, so the document is one grid and the print cannot
-drift from what you approved in chat.
+## Screenshots
+
+| Invoices | Invoice Detail & SPAYD QR |
+| --- | --- |
+| ![Invoices](docs/screenshots/invoices.png) | ![Invoice Detail](docs/screenshots/detail.png) |
+
+## Key Features
+
+- **Web Dashboard**: Overview with overall & per-year balances, rolling 12-month sparklines, month-over-month delta, interactive 12-month line chart, filterable/searchable invoice table, derived client directory (*Nová* / *Zopakovat*), and invoice detail with live status updates.
+- **Multi-user Authentication**: Username + password login (`INVOICER_USER` / `INVOICER_PASSWORD`, or `INVOICER_USERS` for isolated per-user data directories), HMAC-signed `HttpOnly` session cookies, per-IP rate limiting, and logout confirmation dialog.
+- **Print-ready A4 PDF & Terminal Sheet**: Monospace ASCII-framed sheet rendered identically in the terminal, web preview, and Chromium-printed A4 PDF.
+- **Czech Standards**: ISDOC 6.0.2 XML export (validated against the vendored official XSD) and SPAYD QR payment codes.
+- **Chat & CLI**: MCP server (`npm run mcp`) and full CLI (`sheet`, `new`, `pdf`, `isdoc`, `list`, `status`, `ui`).
 
 ## Quick start
 
 ```sh
 npm install
-cp profile.example.yaml ~/TUNG/FAKTURY/profile.yaml   # then fill it in
+cp profile.example.yaml ~/invoicer-data/profile.yaml   # then fill it in
 npm test
 npm run sheet                                          # preview the sheet
 ```
@@ -83,9 +85,7 @@ npm run mcp                          # the MCP server on stdio
 npm run typecheck
 ```
 
-Every command takes `--data DIR` (default `~/TUNG/FAKTURY`, or `$INVOICER_DATA`)
-and `--profile PATH`, so any of them can be aimed at a throwaway directory.
-`npm run pdf` defaults `--profile` to `~/TUNG/FAKTURY/profile.yaml`.
+Every command takes `--data DIR` (or `$INVOICER_DATA`) and `--profile PATH`, so any of them can be aimed at a throwaway directory.
 
 ## ISDOC
 
@@ -120,10 +120,11 @@ client:
     city: Praha 1
 ```
 
-## Dashboard
+## Dashboard & Authentication
 
 ```sh
-npm run ui -- --port 3000 --data ~/TUNG/FAKTURY
+npm run ui -- --port 3000 --data ~/invoicer-data
+npm run ui -- --port 3000 --data ~/invoicer-data --writable --user admin --password secret
 ```
 
 A terminal-styled page over the same data: totals for the year and all time,
@@ -153,19 +154,19 @@ a hole, because a chart with gaps lies about the shape of the year.
 ## Where things live
 
 ```
-~/TUNG/invoicer/                  # this repo: the engine (safe to share)
+invoicer/                         # app engine (safe to share)
   src/core/     schema · numbering · money · totals · labels · profile
   src/layout/   the sheet engine: box, metrics, pagination (+ golden snapshots)
   src/render/   model · markdown · html/css · chrome→pdf · logo
   src/invoice/  the data repo: layout on disk, numbering, overview, monthly summary, lifecycle, reports
   src/export/   ISDOC 6.0.2 e-invoice (and the official XSD the tests validate against)
   src/mcp/      the stdio server and its tools
-  src/server/   the dashboard: fastify routes, templates, hand-rolled charts
+  src/server/   the dashboard: fastify routes, auth, templates, SVG charts
   src/cli/      sheet · new · pdf · isdoc · list · status · ui · mcp
   opencode/     the skill and the /invoice command (installed by the script)
   docker/       Dockerfile, compose, git-sync + restic timers, deployment notes
 
-~/TUNG/FAKTURY/                   # the data repo: carries IČO and IBAN
+invoicer-data/                    # separate data repo: carries IČO, IBAN, and invoices
   profile.yaml
   2026/2026-0001 - Acme s.r.o..md   .pdf   .isdoc
 ```
