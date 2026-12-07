@@ -377,7 +377,7 @@ p.sub { margin: 0 0 22px; color: var(--dim); font-size: 13.5px; }
 .summary-label svg { width: 15px; height: 15px; color: var(--faint); flex-shrink: 0; }
 .summary-label .badge { margin-left: auto; }
 .summary-value { font-family: var(--mono); font-size: 26px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.2; margin: 12px 0 14px; }
-.summary-breakdown { background: rgba(255, 255, 255, 0.025); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: 4px; }
+.summary-breakdown { background: rgba(255, 255, 255, 0.025); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: auto; }
 .summary-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13px; color: var(--dim); }
 .summary-line .mono { color: var(--fg); font-variant-numeric: tabular-nums; }
 
