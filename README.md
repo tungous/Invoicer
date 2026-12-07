@@ -13,7 +13,7 @@ An invoice service and web dashboard for a Czech OSVČ (non-VAT payer): **clean 
 ## Key Features
 
 - **Web Dashboard**: Dark `#171717` UI with overall & per-year balances, rolling 12-month sparklines, month-over-month delta, interactive 12-month line chart, filterable/searchable invoice table, derived client directory (*Nová* / *Zopakovat*), invoice detail with live status updates, and an in-app **Nastavení** page for editing supplier/bank info and templates.
-- **macOS Desktop App**: Native Swift `WKWebView` app (`Invoicer.app`) running 100% locally on macOS with first-run account onboarding, a dedicated PDF preview window (**Uložit PDF…** & **Otevřít v Náhledu**), and local data storage under `~/Library/Application Support/Invoicer`.
+- **macOS Desktop App**: Lightweight native macOS app (`Invoicer.app` in `/Applications`) that runs the local server (~35 MB total, no WebKit overhead), opens the dashboard in your default browser, and stores all data locally under `~/Library/Application Support/Invoicer`.
 - **Customizable PDF Templates**: Built-in **Leo Template** (Swiss A4 layout with custom font & footer logo upload and zero-margin SPAYD QR), classic ASCII dotted-line sheet, **Modern** vector template, **Illustrator / Figma** A4 background overlay (`.pdf`, `.svg`, `.png`), or **Custom HTML** (`{{placeholders}}`).
 - **Multi-user Authentication**: Username + password login (`INVOICER_USER` / `INVOICER_PASSWORD`, or `INVOICER_USERS` for isolated per-user data directories), HMAC-signed `HttpOnly` session cookies, per-IP rate limiting, and logout confirmation dialog.
 - **Print-ready A4 PDF & Terminal Sheet**: Monospace ASCII-framed sheet rendered identically in the terminal, web preview, and Chromium-printed A4 PDF.
