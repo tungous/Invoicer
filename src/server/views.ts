@@ -365,6 +365,14 @@ p.sub { margin: 0 0 22px; color: var(--dim); font-size: 13.5px; }
 .kpi .value { font-family: var(--mono); font-size: 24px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .kpi .value.small { font-size: 21px; }
 .kpi-spark { display: block; width: 100%; height: 42px; margin-top: 2px; overflow: visible; }
+.summary-card { padding: 20px 22px; margin-bottom: 16px; }
+.summary-label { display: flex; align-items: center; gap: 7px; color: var(--dim); font-size: 13px; font-weight: 500; }
+.summary-label svg { width: 15px; height: 15px; color: var(--faint); flex-shrink: 0; }
+.summary-value { font-family: var(--mono); font-size: 32px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; margin: 8px 0 10px; }
+.summary-breakdown { background: rgba(255, 255, 255, 0.025); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: 14px; }
+.summary-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13px; color: var(--dim); }
+.summary-line .mono { color: var(--fg); font-variant-numeric: tabular-nums; }
+.summary-line.total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; color: var(--fg); font-weight: 600; }
 
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); text-align: left; vertical-align: middle; }
@@ -1037,6 +1045,7 @@ function chartPanel(dashboard: Dashboard, currency: string, _mark: string): stri
 
 const KPI_ICON = {
   total: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+  month: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
   ytd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
   unpaid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   paid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
@@ -1097,13 +1106,14 @@ function kpi(opts: {
   value: string;
   pill: string;
   pillClass?: string;
+  delta?: string;
   series: readonly number[];
   color: string;
   id: string;
   small?: boolean;
 }): string {
   return `<div class="panel kpi">
-  <div class="kpi-head">${opts.icon}<span>${h(opts.label)}</span>${monthDeltaBadge(opts.series)}</div>
+  <div class="kpi-head">${opts.icon}<span>${h(opts.label)}</span>${opts.delta ?? ''}</div>
   <div class="kpi-row">
     <div class="value${opts.small ? ' small' : ''}">${opts.value}</div>
     <span class="badge ${opts.pillClass ?? 'dim'}">${opts.pill}</span>
@@ -1171,6 +1181,7 @@ export function dashboardPage(view: DashboardView): string {
   const monthlySeries = dashboard.months.map((m) =>
     Number(m.totals.reduce((sum, t) => sum + t.minor, 0n)),
   );
+  const currentMonth = dashboard.months[dashboard.months.length - 1];
   const ytdYear = dashboard.asOf.slice(0, 4);
   const paidCount = paid?.count ?? 0;
 
@@ -1178,15 +1189,27 @@ export function dashboardPage(view: DashboardView): string {
 <h1>Přehled</h1>
 <p class="sub">${empty ? 'Zatím žádné faktury.' : `${dashboard.count} faktur v evidenci, stav k ${h(formatDate(dashboard.asOf, 'cs'))}`}</p>
 
+<section class="panel summary-card">
+  <div class="summary-label">${KPI_ICON.total}<span>Celkem</span></div>
+  <div class="summary-value">${moneyStacked(dashboard.allTime)}</div>
+  <div><span class="badge dim">${dashboard.count} faktur</span></div>
+  <div class="summary-breakdown">
+    <div class="summary-line"><span>Zaplaceno</span><span class="mono">${moneyStacked(paid?.totals ?? [])}</span></div>
+    <div class="summary-line"><span>Nezaplaceno</span><span class="mono">${moneyStacked(totalsOf(dashboard.outstanding))}</span></div>
+    <div class="summary-line total"><span>Celkem fakturováno</span><span class="mono">${moneyStacked(dashboard.allTime)}</span></div>
+  </div>
+</section>
+
 <section class="grid cols-2">
   ${kpi({
-    label: 'Celkem',
-    icon: KPI_ICON.total,
-    value: moneyStacked(dashboard.allTime),
-    pill: `${dashboard.count} faktur`,
+    label: 'Tento měsíc',
+    icon: KPI_ICON.month,
+    value: moneyStacked(currentMonth?.totals ?? []),
+    pill: currentMonth ? h(currentMonth.label) : h(ytdYear),
+    delta: monthDeltaBadge(monthlySeries),
     series: monthlySeries,
     color: '#60a5fa',
-    id: 'all',
+    id: 'month',
   })}
   ${kpi({
     label: 'Letos',
