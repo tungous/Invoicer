@@ -359,6 +359,8 @@ p.sub { margin: 0 0 22px; color: var(--dim); font-size: 13.5px; }
 .kpi:hover .kpi-spark circle { r: 3.4; }
 .kpi-head { display: flex; align-items: center; gap: 7px; color: var(--dim); font-size: 13px; font-weight: 500; }
 .kpi-head svg { width: 15px; height: 15px; color: var(--faint); flex-shrink: 0; }
+.kpi-head .kpi-delta { margin-left: auto; gap: 4px; font-variant-numeric: tabular-nums; }
+.kpi-head .kpi-delta svg { width: 13px; height: 13px; color: currentColor; }
 .kpi-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 12px 0 10px; flex-wrap: wrap; }
 .kpi .value { font-family: var(--mono); font-size: 24px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .kpi .value.small { font-size: 21px; }
@@ -1069,6 +1071,26 @@ function sparklineSvg(values: readonly number[], color: string, id: string): str
   </svg>`;
 }
 
+const TREND_UP_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>';
+const TREND_DOWN_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/></svg>';
+
+function monthDeltaBadge(series: readonly number[]): string {
+  if (series.length < 2) return '';
+  const prev = series[series.length - 2] ?? 0;
+  const curr = series[series.length - 1] ?? 0;
+  if (prev <= 0) return '';
+  const pct = Math.round(((curr - prev) / prev) * 100);
+  if (pct > 0) {
+    return `<span class="badge good kpi-delta" title="Meziměsíční změna">${TREND_UP_ICON}<span>${pct}%</span></span>`;
+  }
+  if (pct < 0) {
+    return `<span class="badge bad kpi-delta" title="Meziměsíční změna">${TREND_DOWN_ICON}<span>${Math.abs(pct)}%</span></span>`;
+  }
+  return '<span class="badge dim kpi-delta" title="Meziměsíční změna">0%</span>';
+}
+
 function kpi(opts: {
   label: string;
   icon: string;
@@ -1081,7 +1103,7 @@ function kpi(opts: {
   small?: boolean;
 }): string {
   return `<div class="panel kpi">
-  <div class="kpi-head">${opts.icon}<span>${h(opts.label)}</span></div>
+  <div class="kpi-head">${opts.icon}<span>${h(opts.label)}</span>${monthDeltaBadge(opts.series)}</div>
   <div class="kpi-row">
     <div class="value${opts.small ? ' small' : ''}">${opts.value}</div>
     <span class="badge ${opts.pillClass ?? 'dim'}">${opts.pill}</span>
@@ -1150,9 +1172,6 @@ export function dashboardPage(view: DashboardView): string {
     Number(m.totals.reduce((sum, t) => sum + t.minor, 0n)),
   );
   const ytdYear = dashboard.asOf.slice(0, 4);
-  const ytdSeries = dashboard.months
-    .filter((m) => m.month.startsWith(`${ytdYear}-`))
-    .map((m) => Number(m.totals.reduce((sum, t) => sum + t.minor, 0n)));
   const paidCount = paid?.count ?? 0;
 
   const body = `
@@ -1174,7 +1193,7 @@ export function dashboardPage(view: DashboardView): string {
     icon: KPI_ICON.ytd,
     value: moneyStacked(dashboard.yearToDate),
     pill: `rok ${h(ytdYear)}`,
-    series: ytdSeries,
+    series: monthlySeries,
     color: '#60a5fa',
     id: 'ytd',
   })}
