@@ -170,22 +170,23 @@ a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px
 
 .shell { display: flex; min-height: 100vh; }
 aside.sidebar {
-  width: 228px;
+  width: 240px;
   flex-shrink: 0;
   background: #09090b;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  padding: 12px;
   position: sticky;
   top: 0;
   height: 100vh;
-  transition: width 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+  transition: width 0.2s cubic-bezier(0.2, 0, 0, 1);
   z-index: 40;
 }
 .sidebar-header {
+  height: 52px; flex-shrink: 0;
   display: flex; align-items: center; gap: 10px;
-  padding: 6px 8px 14px; margin-bottom: 6px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--line);
   text-decoration: none; color: var(--fg);
   overflow: hidden; white-space: nowrap;
@@ -197,25 +198,27 @@ aside.sidebar {
   background: #18181b; border: 1px solid var(--line);
 }
 .sidebar-logo-wrap .nav-logo { height: 16px; width: 16px; object-fit: contain; filter: invert(1); }
-.sidebar-brand-text { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.sidebar-brand-text { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; transition: opacity 0.14s ease; }
 .sidebar-group-label {
   font-size: 11px; font-weight: 500; color: var(--faint);
-  padding: 6px 8px 4px; white-space: nowrap; overflow: hidden;
+  padding: 12px 16px 4px; white-space: nowrap; overflow: hidden;
+  transition: opacity 0.14s ease;
 }
-.sidebar-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.sidebar-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; padding: 4px 8px; }
 .sidebar-link {
   display: flex; align-items: center; gap: 10px;
-  height: 34px; padding: 0 9px; border-radius: 6px;
+  height: 32px; padding: 0 8px; border-radius: 6px;
   color: var(--dim); font-size: 13.5px; font-weight: 500;
   white-space: nowrap; overflow: hidden;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 .sidebar-link svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--faint); transition: color 0.12s ease; }
+.sidebar-link span { transition: opacity 0.14s ease; }
 .sidebar-link:hover { color: var(--fg); background: #18181b; text-decoration: none; }
 .sidebar-link:hover svg { color: var(--fg); }
 .sidebar-link.active { color: #fafafa; background: #27272a; }
 .sidebar-link.active svg { color: #fafafa; }
-.sidebar-footer { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.sidebar-footer { margin-top: auto; padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
 .sidebar-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1150; }
 .sidebar-trigger {
   width: 32px; height: 32px; border-radius: 6px; padding: 0;
@@ -224,12 +227,10 @@ aside.sidebar {
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 .sidebar-trigger:hover { background: #18181b; border-color: var(--line); color: var(--fg); }
-body[data-sidebar="collapsed"] aside.sidebar { width: 56px; padding: 12px 10px; }
+body[data-sidebar="collapsed"] aside.sidebar { width: 49px; }
 body[data-sidebar="collapsed"] .sidebar-brand-text,
 body[data-sidebar="collapsed"] .sidebar-group-label,
-body[data-sidebar="collapsed"] .sidebar-link span { display: none; }
-body[data-sidebar="collapsed"] .sidebar-header { justify-content: center; padding: 6px 0 14px; }
-body[data-sidebar="collapsed"] .sidebar-link { justify-content: center; padding: 0; }
+body[data-sidebar="collapsed"] .sidebar-link span { opacity: 0; pointer-events: none; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 header.topbar {
@@ -259,7 +260,7 @@ header.topbar {
   body { font-size: 13px; }
   aside.sidebar {
     position: fixed; inset: 0 auto 0 0; z-index: 1200;
-    width: 240px !important; padding: 14px !important;
+    width: 240px !important;
     transform: translateX(-100%);
     transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -267,9 +268,7 @@ header.topbar {
   body[data-sidebar-mobile="open"] .sidebar-backdrop { display: block; }
   body[data-sidebar="collapsed"] .sidebar-brand-text,
   body[data-sidebar="collapsed"] .sidebar-group-label,
-  body[data-sidebar="collapsed"] .sidebar-link span { display: inline; }
-  body[data-sidebar="collapsed"] .sidebar-header { justify-content: flex-start; padding: 6px 8px 14px; }
-  body[data-sidebar="collapsed"] .sidebar-link { justify-content: flex-start; padding: 0 9px; }
+  body[data-sidebar="collapsed"] .sidebar-link span { opacity: 1; pointer-events: auto; }
   header.topbar { padding: 10px 14px; height: 50px; }
   .wrap { padding: 14px 12px 56px; }
   .panel { padding: 13px 13px; border-radius: 10px; }
@@ -390,23 +389,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
   display: none; flex-direction: column; gap: 2px;
 }
-.ui-select[data-open="true"] .ui-select { position: relative; width: 100%; }
-.ui-select-inline { width: auto; min-width: 148px; }
-.ui-select-trigger {
-  width: 100%; height: 36px;
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  background: var(--bg); color: var(--fg);
-  border: 1px solid var(--line); border-radius: 6px; padding: 0 10px;
-  font: inherit; font-size: 13.5px; cursor: pointer; text-align: left;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease;
-}
-.ui-select-trigger:hover { border-color: var(--line-strong); }
-.ui-select[data-open="true"] .ui-select-trigger {
-  border-color: var(--line-strong); box-shadow: 0 0 0 2px rgba(212, 212, 216, 0.14);
-}
-.ui-select-chevron { color: var(--faint); flex-shrink: 0; transition: transform 0.14s ease; }
-.ui-select[data-open="true"] .ui-select-chevron { transform: rotate(180deg); }
-.ui-select-content { display: flex; }
+.ui-select[data-open="true"] .ui-select-content { display: flex; }
 .ui-select-item {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 6px 10px; border-radius: 6px; border: 0; background: transparent;
