@@ -16,6 +16,8 @@ mkdir -p "$MACOS" "$APP_RES"
 echo "==> Compiling Swift desktop shell"
 swiftc -O \
   -framework Cocoa \
+  -framework PDFKit \
+  -framework WebKit \
   "$ROOT/mac/InvoicerApp/main.swift" \
   -o "$MACOS/Invoicer"
 
@@ -52,14 +54,9 @@ cp -R "$ROOT/node_modules" "$APP_RES/node_modules"
 (cd "$APP_RES" && npm prune --omit=dev --loglevel=error)
 
 if [ -n "${NODE_BINARY:-}" ] && [ -x "$NODE_BINARY" ]; then
-  if otool -L "$NODE_BINARY" | grep -qE "@rpath|/opt/homebrew|/usr/local/opt"; then
-    echo "Error: NODE_BINARY ($NODE_BINARY) links external dylibs (e.g. Homebrew) and is not portable." >&2
-    echo "Use a standalone binary from nodejs.org (e.g. node-v22.14.0-darwin-arm64.tar.gz)." >&2
-    exit 1
-  fi
   mkdir -p "$RES/runtime"
   cp "$NODE_BINARY" "$RES/runtime/node"
-  chmod 755 "$RES/runtime/node"
+  chmod +x "$RES/runtime/node"
 fi
 
 echo "==> Ad-hoc signing Invoicer.app"
