@@ -68,13 +68,13 @@ export const PrintSchema = z.object({
   template_logo_file: z.string().nullable().default(null),
   /** accent color for modern / illustrator overlay templates */
   template_accent: z.string().default('#18181b'),
-  /** content insets in mm when overlaying onto an Illustrator PDF/SVG/PNG letterhead */
+  /** content insets in mm for Studio / Illustrator templates */
   template_offset_mm: z
     .object({
-      top: z.number().min(0).max(150).default(44),
-      right: z.number().min(0).max(80).default(16),
-      bottom: z.number().min(0).max(150).default(24),
-      left: z.number().min(0).max(80).default(16),
+      top: z.number().min(0).max(150).default(8),
+      right: z.number().min(0).max(80).default(8),
+      bottom: z.number().min(0).max(150).default(8),
+      left: z.number().min(0).max(80).default(8),
     })
     .default({}),
 });

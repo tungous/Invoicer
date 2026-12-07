@@ -241,6 +241,10 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
   const family = font.family
     ? `${font.family}, 'Helvetica Neue', Helvetica, Arial, sans-serif`
     : `'Helvetica Neue', Helvetica, Arial, sans-serif`;
+  const offset = profile.print.template_offset_mm ?? { top: 6, right: 6, bottom: 6, left: 6 };
+  const sheetMinHeight = Math.max(120, 297 - offset.top - offset.bottom - 6);
+  const compactDate = (d: string) => d.replace(/\.\s+/g, '.');
+  const vatText = ctx.issuer.vatNote ? (cs ? 'Neplátce DPH' : ctx.issuer.vatNote) : '';
 
   let footerLogoUri = ctx.logoDataUri;
   if (profile.print.template_logo_file) {
@@ -273,7 +277,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
 <meta charset="utf-8">
 <title>${escapeHtml(ctx.typeLabel)} ${escapeHtml(ctx.number)}</title>
 <style>
-  @page { size: A4; margin: 14mm 15mm 12mm 15mm; }
+  @page { size: A4; margin: ${offset.top}mm ${offset.right}mm ${offset.bottom}mm ${offset.left}mm; }
   ${font.css}
   * { box-sizing: border-box; }
   html, body {
@@ -285,7 +289,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     print-color-adjust: exact;
   }
   .sheet {
-    min-height: 271mm;
+    min-height: ${sheetMinHeight}mm;
     display: flex;
     flex-direction: column;
   }
@@ -293,18 +297,20 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-bottom: 12mm;
+    padding-bottom: 3.5mm;
+    border-bottom: 0.6pt solid #888888;
+    margin-bottom: 7mm;
   }
   .title {
-    font-size: 38pt;
+    font-size: 46pt;
     font-weight: 400;
-    letter-spacing: -0.03em;
-    line-height: 0.95;
+    letter-spacing: -0.035em;
+    line-height: 0.92;
     margin: 0;
   }
   .head-right { text-align: right; }
   .head-date {
-    font-size: 18pt;
+    font-size: 20pt;
     font-weight: 400;
     letter-spacing: -0.02em;
     line-height: 1.05;
@@ -320,17 +326,17 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 14mm;
-    margin-bottom: 10mm;
+    margin-bottom: 7mm;
   }
   .sec-title {
-    font-size: 12pt;
+    font-size: 12.5pt;
     font-weight: 400;
     margin: 0 0 3.5mm 0;
     color: #111111;
   }
   .kv {
     display: grid;
-    grid-template-columns: 31mm 1fr;
+    grid-template-columns: 33mm 1fr;
     column-gap: 4mm;
     row-gap: 1.2mm;
     font-size: 9pt;
@@ -342,23 +348,23 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-top: 4mm;
-    margin-bottom: 3mm;
+    margin-top: 5mm;
+    margin-bottom: 2.5mm;
   }
   .work-title {
-    font-size: 30pt;
+    font-size: 40pt;
     font-weight: 400;
-    letter-spacing: -0.025em;
-    line-height: 1;
+    letter-spacing: -0.03em;
+    line-height: 0.96;
     margin: 0;
   }
   .work-price {
-    font-size: 16pt;
+    font-size: 18pt;
     font-weight: 400;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
   }
   .rule {
-    border-top: 0.75pt solid #111111;
+    border-top: 0.6pt solid #777777;
   }
   .items-list {
     padding: 3mm 0;
@@ -381,14 +387,14 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     page-break-inside: avoid;
   }
   .qr {
-    width: 30mm;
-    height: 30mm;
-    margin-top: 4mm;
+    width: 34mm;
+    height: 34mm;
+    margin-top: 5mm;
     display: block;
   }
   .total-col { text-align: right; }
   .total-val {
-    font-size: 14.5pt;
+    font-size: 15pt;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
@@ -406,13 +412,17 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
   .notes p { margin: 1mm 0; }
   .footer-logo {
     margin-top: auto;
-    padding-top: 8mm;
+    padding-top: 4mm;
     text-align: center;
   }
   .footer-logo img {
     max-width: 100%;
-    max-height: 46mm;
+    max-height: 48mm;
+    width: auto;
+    height: auto;
+    margin: 0 auto;
     object-fit: contain;
+    display: block;
   }
 </style>
 </head>
@@ -421,7 +431,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
   <div class="head">
     <h1 class="title">${escapeHtml(ctx.typeLabel)}</h1>
     <div class="head-right">
-      <div class="head-date">[${escapeHtml(ctx.issued)}]</div>
+      <div class="head-date">[${escapeHtml(compactDate(ctx.issued))}]</div>
       <div class="head-num">${cs ? 'Číslo faktury' : 'Invoice No.'}: ${escapeHtml(ctx.number)}</div>
     </div>
   </div>
@@ -465,9 +475,9 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
       <h2 class="sec-title">${cs ? 'Data' : 'Dates'}</h2>
       <div class="kv">
         <div class="kv-k">${cs ? 'Datum vystavení' : 'Issued'}</div>
-        <div class="kv-v">${escapeHtml(ctx.issued)}</div>
+        <div class="kv-v">${escapeHtml(compactDate(ctx.issued))}</div>
         <div class="kv-k">${cs ? 'Datum splatnosti' : 'Due Date'}</div>
-        <div class="kv-v">${escapeHtml(ctx.due)}</div>
+        <div class="kv-v">${escapeHtml(compactDate(ctx.due))}</div>
       </div>
     </div>
   </div>
@@ -484,7 +494,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     <div>${ctx.qrDataUri ? `<img class="qr" src="${ctx.qrDataUri}" alt="QR">` : ''}</div>
     <div class="total-col">
       <div class="total-val">${escapeHtml(ctx.total)}</div>
-      ${ctx.issuer.vatNote ? `<div class="vat-note">${escapeHtml(ctx.issuer.vatNote)}</div>` : ''}
+      ${vatText ? `<div class="vat-note">${escapeHtml(vatText)}</div>` : ''}
     </div>
   </div>
 
