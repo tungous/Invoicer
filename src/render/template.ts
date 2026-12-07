@@ -288,7 +288,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     margin: 0; padding: 0;
     background: #ffffff;
     color: #111111;
-    font: 9.5pt/1.42 ${family};
+    font: 12pt/1.2 ${family};
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -301,28 +301,28 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    padding-bottom: 3mm;
+    padding-bottom: 3.5mm;
     border-bottom: 0.6pt solid #888888;
-    margin-bottom: 6mm;
+    margin-bottom: 7mm;
   }
   .title {
-    font-size: 48pt;
+    font-size: 60pt;
     font-weight: 400;
-    letter-spacing: -0.035em;
-    line-height: 0.9;
+    letter-spacing: -0.05em;
+    line-height: 0.88;
     margin: 0;
   }
   .head-right { text-align: right; }
   .head-date {
-    font-size: 21pt;
+    font-size: 24pt;
     font-weight: 400;
-    letter-spacing: -0.02em;
-    line-height: 1.05;
+    letter-spacing: -0.05em;
+    line-height: 1.0;
     margin-right: 0;
     font-variant-numeric: tabular-nums;
   }
   .head-num {
-    font-size: 10pt;
+    font-size: 12.4pt;
     color: #222222;
     margin-top: 2px;
     font-variant-numeric: tabular-nums;
@@ -330,22 +330,22 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
   .grid-2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 14mm;
+    gap: 12mm;
     margin-bottom: 10mm;
   }
   .sec-title {
-    font-size: 14pt;
+    font-size: 16pt;
     font-weight: 400;
     margin: 0 0 3mm 0;
     color: #111111;
   }
   .kv {
     display: grid;
-    grid-template-columns: 34mm 1fr;
+    grid-template-columns: 36mm 1fr;
     column-gap: 4mm;
-    row-gap: 0.4mm;
-    font-size: 10.5pt;
-    line-height: 1.28;
+    row-gap: 0;
+    font-size: 12pt;
+    line-height: 1.2;
   }
   .kv-k { color: #222222; }
   .kv-v { color: #111111; font-variant-numeric: tabular-nums; }
@@ -353,63 +353,63 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-top: 11mm;
-    margin-bottom: 2.5mm;
+    margin-top: 10mm;
+    margin-bottom: 3.5mm;
   }
   .work-title {
-    font-size: 44pt;
+    font-size: 60pt;
     font-weight: 400;
     letter-spacing: -0.03em;
-    line-height: 0.94;
+    line-height: 0.92;
     margin: 0;
   }
   .work-price {
-    font-size: 20pt;
+    font-size: 24pt;
     font-weight: 400;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
   .rule {
     border-top: 0.6pt solid #777777;
   }
   .items-list {
-    padding: 3mm 0;
+    padding: 2mm 0;
   }
   .item-row {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
     gap: 10mm;
-    padding: 1.4mm 0;
-    font-size: 10.5pt;
-    line-height: 1.3;
+    padding: 2mm 0;
+    font-size: 12pt;
+    line-height: 1.25;
   }
-  .item-sub { font-size: 8.5pt; color: #555555; margin-top: 0.5mm; }
+  .item-sub { font-size: 9.5pt; color: #555555; margin-top: 0.5mm; }
   .item-price { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .after-rule {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-top: 3.5mm;
+    margin-top: 4mm;
     page-break-inside: avoid;
   }
   .qr {
-    width: 35mm;
-    height: 35mm;
-    margin-top: 9mm;
+    width: 39.5mm;
+    height: 39.5mm;
+    margin-top: 11mm;
     margin-left: 0;
     display: block;
   }
   .total-col { text-align: right; }
   .total-val {
-    font-size: 15.5pt;
+    font-size: 16pt;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
   }
   .vat-note {
-    font-size: 10pt;
+    font-size: 12pt;
     color: #222222;
-    margin-top: 0.8mm;
+    margin-top: 0.5mm;
   }
   .notes {
     margin-top: 5mm;
