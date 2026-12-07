@@ -17,8 +17,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { parse as parseQuery } from 'node:querystring';
-import { timingSafeEqual } from 'node:crypto';
-import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { isoToday, parseIsoDate } from '../core/dates';
 import { dec, decToFixed, decToMinor, fromMinor } from '../core/money';
 import { variableSymbol } from '../core/numbering';
@@ -61,10 +60,12 @@ import {
 } from './form';
 import {
   COOKIE_NAME,
+  LoginRateLimiter,
   clearSessionCookieHeader,
   createSessionToken,
   parseCookies,
   sessionCookieHeader,
+  verifyPassword,
   verifySessionToken,
 } from './auth';
 import {
@@ -92,15 +93,53 @@ export interface AppOptions {
   writable?: boolean;
   /** master password for authentication. If empty or undefined, auth is disabled. */
   password?: string;
+  /** default username when `password` is set; defaults to 'tung'. */
+  username?: string;
+  /** per-user accounts (`user = their data`). Overrides `username`/`password` when non-empty. */
+  users?: readonly UserAccount[];
+}
+
+export interface UserAccount {
+  username: string;
+  password: string;
+  store: Store;
 }
 
 export function buildApp(opts: AppOptions): FastifyInstance {
   const { store } = opts;
   const writable = opts.writable === true;
-  const password = (opts.password ?? store.profile.auth?.password)?.trim();
-  const hasAuth = Boolean(password);
-  const mark = store.profile.issuer.wordmark?.trim() || 'invoicer';
+  const usersByName = new Map<string, UserAccount>();
+  if (opts.users && opts.users.length > 0) {
+    for (const u of opts.users) {
+      const name = u.username.trim().toLowerCase();
+      if (name && u.password) {
+        usersByName.set(name, { username: name, password: u.password, store: u.store });
+      }
+    }
+  } else {
+    const password = (opts.password ?? store.profile.auth?.password)?.trim();
+    if (password) {
+      const username = (opts.username ?? 'tung').trim().toLowerCase() || 'tung';
+      usersByName.set(username, { username, password, store });
+    }
+  }
+  const hasAuth = usersByName.size > 0;
   const app = Fastify({ logger: false });
+  const requestUsers = new WeakMap<FastifyRequest, UserAccount>();
+  const loginLimiter = new LoginRateLimiter(10, 5 * 60 * 1000);
+
+  const reqStore = (req: FastifyRequest): Store => requestUsers.get(req)?.store ?? store;
+  const markOf = (s: Store): string => s.profile.issuer.wordmark?.trim() || 'invoicer';
+  const authView = (req: FastifyRequest) =>
+    hasAuth ? { authenticated: true as const, username: requestUsers.get(req)?.username } : {};
+  const isHttps = (req: FastifyRequest): boolean =>
+    req.protocol === 'https' || req.headers['x-forwarded-proto'] === 'https';
+
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('referrer-policy', 'same-origin');
+    reply.header('x-frame-options', 'SAMEORIGIN');
+  });
 
   if (hasAuth) {
     app.addHook('onRequest', async (req, reply) => {
@@ -116,7 +155,10 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       }
       const cookies = parseCookies(req.headers.cookie);
       const token = cookies[COOKIE_NAME];
-      if (verifySessionToken(token, password!)) {
+      const authedName = verifySessionToken(token, (u) => usersByName.get(u)?.password);
+      const account = authedName ? usersByName.get(authedName) : undefined;
+      if (account) {
+        requestUsers.set(req, account);
         return;
       }
       const next = req.url === '/' ? '' : `?next=${encodeURIComponent(req.url)}`;
@@ -156,35 +198,35 @@ export function buildApp(opts: AppOptions): FastifyInstance {
    * cannot make sense of falls back to today's year rather than 500ing: the form
    * is about to reject that date anyway, in words.
    */
-  const nextNumber = (issued: string) => {
+  const nextNumber = (activeStore: Store, issued: string) => {
     let year: number;
     try {
       year = parseIsoDate(normalizeDate(issued)).y;
     } catch {
       year = parseIsoDate(isoToday()).y;
     }
-    return nextNumberFor(store.root, year, store.profile.numbering.pad);
+    return nextNumberFor(activeStore.root, year, activeStore.profile.numbering.pad);
   };
 
   /** The form as it should open: profile defaults for everything not asked. */
-  const blankForm = () => formDefaults(store.profile, opts.now ?? isoToday());
+  const blankForm = (activeStore: Store) => formDefaults(activeStore.profile, opts.now ?? isoToday());
 
   /**
    * A create form already filled from the client directory. `repeat` copies the
    * last invoice's items and notes but not its dates: a new month means a new
    * issue date, and the form's normal due/DUZP defaults still apply.
    */
-  const prefilledForm = (clientName?: string, repeat = false): FormValues => {
-    const values = blankForm();
+  const prefilledForm = (activeStore: Store, clientName?: string, repeat = false): FormValues => {
+    const values = blankForm(activeStore);
     if (!clientName) return values;
 
-    const client = findClient(clientDirectory(store.root).clients, clientName);
+    const client = findClient(clientDirectory(activeStore.root).clients, clientName);
     if (!client) return values;
 
     if (repeat) {
       try {
         const last = parseInvoiceDocument(readFileSync(client.lastPath, 'utf8'), {
-          vatRegistered: store.profile.issuer.vat_registered,
+          vatRegistered: activeStore.profile.issuer.vat_registered,
         }).invoice;
         return {
           ...formValuesFromInvoice(last),
@@ -209,22 +251,30 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       .type('text/plain; charset=utf-8')
       .send('tento dashboard je pouze pro čtení — spusťte ho s --writable, aby šlo zapisovat\n');
 
-  const html = (reply: FastifyReply, body: string) =>
-    reply.type('text/html; charset=utf-8').send(body);
+  const html = (reply: FastifyReply, body: string) => {
+    if (hasAuth) reply.header('cache-control', 'no-store');
+    return reply.type('text/html; charset=utf-8').send(body);
+  };
 
   /** The edit form, with the record's own number already fixed. */
-  const editFormPage = (number: string, values: FormValues, errors?: readonly string[]) =>
+  const editFormPage = (
+    req: FastifyRequest,
+    activeStore: Store,
+    number: string,
+    values: FormValues,
+    errors?: readonly string[],
+  ) =>
     newInvoicePage({
-      mark,
-      root: store.root,
+      mark: markOf(activeStore),
+      root: activeStore.root,
       mode: 'edit',
       number,
       nextNumber: number,
-      dueDays: store.profile.defaults.due_days,
+      dueDays: activeStore.profile.defaults.due_days,
       values,
       ...(errors && errors.length > 0 ? { errors } : {}),
       writable: true,
-      ...(hasAuth ? { authenticated: true } : {}),
+      ...authView(req),
     });
 
   app.get('/assets/app.css', async (_req, reply) => {    reply.header('cache-control', 'public, max-age=60').type('text/css; charset=utf-8').send(STYLE);
@@ -291,59 +341,90 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   app.post('/login', async (req, reply) => {
     if (!hasAuth) return reply.redirect('/', 302);
     const body = readFormBody((req.body ?? {}) as Record<string, unknown>);
+    const rawUsername = (body.username ?? '').trim();
+    const submittedUsername = rawUsername.toLowerCase();
     const submittedPassword = body.password ?? '';
     const nextUrl =
       body.next &&
       body.next.startsWith('/') &&
       !body.next.startsWith('//') &&
-      !body.next.startsWith('/\\')
+      !body.next.startsWith('/\\') &&
+      !/[\x00-\x1f]/.test(body.next)
         ? body.next
         : '/';
 
-    const a = Buffer.from(submittedPassword);
-    const b = Buffer.from(password!);
-    const match = a.length === b.length && timingSafeEqual(a, b);
-
-    if (!match) {
-      reply.code(401);
-      return html(reply, loginPage({ error: 'Nesprávné heslo', next: body.next }));
+    const clientIp = req.ip || 'unknown';
+    if (loginLimiter.isBlocked(clientIp)) {
+      reply.code(429);
+      return html(
+        reply,
+        loginPage({
+          error: 'Příliš mnoho neúspěšných pokusů. Zkuste to za chvíli.',
+          next: body.next,
+          username: rawUsername,
+        }),
+      );
     }
 
-    const token = createSessionToken(password!);
-    reply.header('set-cookie', sessionCookieHeader(token));
+    const account = usersByName.get(submittedUsername);
+    const passwordOk = verifyPassword(submittedPassword, account?.password ?? '');
+    if (!account || !passwordOk) {
+      loginLimiter.recordFailure(clientIp);
+      reply.code(401);
+      return html(
+        reply,
+        loginPage({
+          error: 'Nesprávné uživatelské jméno nebo heslo',
+          next: body.next,
+          username: rawUsername,
+        }),
+      );
+    }
+
+    loginLimiter.reset(clientIp);
+    const token = createSessionToken(account.username, account.password);
+    reply
+      .header('cache-control', 'no-store')
+      .header('set-cookie', sessionCookieHeader(token, { secure: isHttps(req) }));
     return reply.redirect(nextUrl, 302);
   });
 
-  app.get('/logout', async (_req, reply) => {
-    reply.header('set-cookie', clearSessionCookieHeader());
+  app.get('/logout', async (req, reply) => {
+    reply
+      .header('cache-control', 'no-store')
+      .header('set-cookie', clearSessionCookieHeader({ secure: isHttps(req) }));
     return reply.redirect('/login', 302);
   });
 
-  app.post('/logout', async (_req, reply) => {
-    reply.header('set-cookie', clearSessionCookieHeader());
+  app.post('/logout', async (req, reply) => {
+    reply
+      .header('cache-control', 'no-store')
+      .header('set-cookie', clearSessionCookieHeader({ secure: isHttps(req) }));
     return reply.redirect('/login', 302);
   });
 
-  app.get('/', async (_req, reply) => {
-    const data = buildDashboard(store.root, opts.now ? { now: opts.now } : {});
+  app.get('/', async (req, reply) => {
+    const activeStore = reqStore(req);
+    const data = buildDashboard(activeStore.root, opts.now ? { now: opts.now } : {});
     return html(
       reply,
       dashboardPage({
         dashboard: data,
-        mark,
-        root: store.root,
+        mark: markOf(activeStore),
+        root: activeStore.root,
         ...(writable ? { writable: true } : {}),
-        ...(hasAuth ? { authenticated: true } : {}),
+        ...authView(req),
       }),
     );
   });
 
   app.get('/invoices', async (req, reply) => {
+    const activeStore = reqStore(req);
     const query = req.query as { year?: string; status?: string };
     const parsedYear = query.year ? Number(query.year) : undefined;
     const year = parsedYear !== undefined && Number.isInteger(parsedYear) ? parsedYear : undefined;
     const status = query.status;
-    const { records, issues } = recordSummaries(store.root);
+    const { records, issues } = recordSummaries(activeStore.root);
     const filtered = records
       .filter(
         (r) =>
@@ -355,28 +436,29 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       listPage({
         records: filtered,
         issues,
-        mark,
-        root: store.root,
+        mark: markOf(activeStore),
+        root: activeStore.root,
         years: [...new Set(records.map((r) => r.year))].sort(),
         ...(year !== undefined ? { year } : {}),
         ...(status ? { status } : {}),
         ...(writable ? { writable: true } : {}),
-        ...(hasAuth ? { authenticated: true } : {}),
+        ...authView(req),
       }),
     );
   });
 
-  app.get('/clients', async (_req, reply) => {
-    const { clients, issues } = clientDirectory(store.root);
+  app.get('/clients', async (req, reply) => {
+    const activeStore = reqStore(req);
+    const { clients, issues } = clientDirectory(activeStore.root);
     return html(
       reply,
       clientsPage({
         clients,
         issues,
-        mark,
-        root: store.root,
+        mark: markOf(activeStore),
+        root: activeStore.root,
         ...(writable ? { writable: true } : {}),
-        ...(hasAuth ? { authenticated: true } : {}),
+        ...authView(req),
       }),
     );
   });
@@ -385,37 +467,39 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.get('/invoices/new', async (req, reply) => {
     if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
     const query = req.query as { client?: string; repeat?: string };
-    const values = prefilledForm(query.client?.trim(), query.repeat === '1');
+    const values = prefilledForm(activeStore, query.client?.trim(), query.repeat === '1');
     return html(
       reply,
       newInvoicePage({
-        mark,
-        root: store.root,
-        nextNumber: nextNumber(values.issued ?? ''),
-        dueDays: store.profile.defaults.due_days,
+        mark: markOf(activeStore),
+        root: activeStore.root,
+        nextNumber: nextNumber(activeStore, values.issued ?? ''),
+        dueDays: activeStore.profile.defaults.due_days,
         values,
         writable: true,
-        ...(hasAuth ? { authenticated: true } : {}),
+        ...authView(req),
       }),
     );
   });
 
   app.post('/invoices', async (req, reply) => {
     if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
 
     const values = readFormBody((req.body ?? {}) as Record<string, unknown>);
     const again = (errors: readonly string[]) =>
       reply.code(400).type('text/html; charset=utf-8').send(
         newInvoicePage({
-          mark,
-          root: store.root,
-          nextNumber: nextNumber(values.issued ?? ''),
-          dueDays: store.profile.defaults.due_days,
+          mark: markOf(activeStore),
+          root: activeStore.root,
+          nextNumber: nextNumber(activeStore, values.issued ?? ''),
+          dueDays: activeStore.profile.defaults.due_days,
           values,
           errors,
           writable: true,
-          ...(hasAuth ? { authenticated: true } : {}),
+          ...authView(req),
         }),
       );
 
@@ -423,7 +507,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!built.ok) return again(built.errors);
 
     try {
-      const written = await serial(() => draftInvoice(store, built.input));
+      const written = await serial(() => draftInvoice(activeStore, built.input));
       return reply
         .code(303)
         .header('location', `/invoices/${encodeURIComponent(written.number)}`)
@@ -437,26 +521,28 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.get('/invoices/:number/edit', async (req, reply) => {
     if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
     const { number } = req.params as { number: string };
-    const found = findDocument(store.root, number);
+    const found = findDocument(activeStore.root, number);
     if (!found) {
-      const known = recordSummaries(store.root).records.map((r) => r.number);
+      const known = recordSummaries(activeStore.root).records.map((r) => r.number);
       return reply
         .code(404)
         .type('text/html; charset=utf-8')
-        .send(notFoundPage(number, known, mark, writable));
+        .send(notFoundPage(number, known, markOf(activeStore), writable));
     }
 
     const { invoice } = parseInvoiceDocument(readFileSync(found.path, 'utf8'), {
-      vatRegistered: store.profile.issuer.vat_registered,
+      vatRegistered: activeStore.profile.issuer.vat_registered,
     });
-    return html(reply, editFormPage(invoice.number, formValuesFromInvoice(invoice)));
+    return html(reply, editFormPage(req, activeStore, invoice.number, formValuesFromInvoice(invoice)));
   });
 
   app.post('/invoices/:number/edit', async (req, reply) => {
     if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
     const { number } = req.params as { number: string };
-    const found = findDocument(store.root, number);
+    const found = findDocument(activeStore.root, number);
     if (!found) {
       return reply.code(404).type('text/plain; charset=utf-8').send('faktura nenalezena\n');
     }
@@ -466,13 +552,13 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       reply
         .code(400)
         .type('text/html; charset=utf-8')
-        .send(editFormPage(found.number, values, errors));
+        .send(editFormPage(req, activeStore, found.number, values, errors));
 
     const built = buildDraft(values, itemRowsUsed(values));
     if (!built.ok) return again(built.errors);
 
     try {
-      const updated = await serial(() => updateInvoice(store, found.number, built.input));
+      const updated = await serial(() => updateInvoice(activeStore, found.number, built.input));
       return reply
         .code(303)
         .header('location', `/invoices/${encodeURIComponent(updated.number)}`)
@@ -484,6 +570,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.post('/invoices/:number/status', async (req, reply) => {
     if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
     const { number } = req.params as { number: string };
     const body = (req.body ?? {}) as Record<string, unknown>;
     const status = String(body.status ?? '').trim() as Status;
@@ -491,7 +578,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       return reply.code(400).send('Neplatný stav dokladu\n');
     }
     try {
-      await serial(() => setInvoiceStatus(store, { number, status }));
+      await serial(() => setInvoiceStatus(activeStore, { number, status }));
       return reply
         .code(303)
         .header('location', `/invoices/${encodeURIComponent(number)}`)
@@ -503,9 +590,10 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.post('/invoices/:number/delete', async (req, reply) => {
     if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
     const { number } = req.params as { number: string };
     try {
-      await serial(() => deleteInvoice(store, number));
+      await serial(() => deleteInvoice(activeStore, number));
       return reply
         .code(303)
         .header('location', '/invoices')
@@ -516,34 +604,35 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   });
 
   app.get('/invoices/:number', async (req, reply) => {
+    const activeStore = reqStore(req);
     const { number } = req.params as { number: string };
-    const found = findDocument(store.root, number);
+    const found = findDocument(activeStore.root, number);
     if (!found) {
-      const known = recordSummaries(store.root).records.map((r) => r.number);
+      const known = recordSummaries(activeStore.root).records.map((r) => r.number);
       return reply
         .code(404)
         .type('text/html; charset=utf-8')
-        .send(notFoundPage(number, known, mark, writable));
+        .send(notFoundPage(number, known, markOf(activeStore), writable));
     }
 
     const text = readFileSync(found.path, 'utf8');
     const document = parseInvoiceDocument(text, {
-      vatRegistered: store.profile.issuer.vat_registered,
+      vatRegistered: activeStore.profile.issuer.vat_registered,
     });
     const invoice = document.invoice;
     const format = formatterFor(invoice.currency);
-    const totals = computeTotals(invoice.items, store.profile.defaults.decimals);
-    const payment = paymentOf(invoice, store.profile);
+    const totals = computeTotals(invoice.items, activeStore.profile.defaults.decimals);
+    const payment = paymentOf(invoice, activeStore.profile);
     const vs = payment.variable_symbol ?? invoice.variable_symbol ?? variableSymbol(invoice.number);
 
     let qrDataUri: string | null = null;
     if (payment.iban && totals.totalDueMinor > 0n) {
-      const decimals = store.profile.defaults.decimals;
+      const decimals = activeStore.profile.defaults.decimals;
       const amountStr = decToFixed(fromMinor(totals.totalDueMinor, decimals), decimals);
       const spayd = buildSpaydString({
         iban: payment.iban,
         amount: amountStr,
-        currency: invoice.currency ?? store.profile.defaults.currency,
+        currency: invoice.currency ?? activeStore.profile.defaults.currency,
         variableSymbol: vs,
         recipientName: payment.beneficiary,
         message: `Faktura ${invoice.number}`,
@@ -580,7 +669,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
                 invoice.paid.amount === null || invoice.paid.amount === undefined
                   ? null
                   : format(
-                      decToMinor(dec(String(invoice.paid.amount)), store.profile.defaults.decimals),
+                      decToMinor(dec(String(invoice.paid.amount)), activeStore.profile.defaults.decimals),
                     ),
               method: invoice.paid.method ?? null,
             }
@@ -593,24 +682,25 @@ export function buildApp(opts: AppOptions): FastifyInstance {
           total: format(line.amountMinor),
         })),
         sheet: extractSheet(document.body),
-        drifted: checkParsedDocument(document, store.profile).length > 0,
+        drifted: checkParsedDocument(document, activeStore.profile).length > 0,
         hasPdf: existsSync(pdfPathFor(found.path)),
         hasIsdoc: existsSync(isdocPathFor(found.path)),
-        mark,
+        mark: markOf(activeStore),
         path: found.path,
         fileName: basename(found.path),
         ...(writable ? { writable: true } : {}),
-        ...(hasAuth ? { authenticated: true } : {}),
+        ...authView(req),
       }),
     );
   });
 
   app.get('/invoices/:number/sheet', async (req, reply) => {
+    const activeStore = reqStore(req);
     const { number } = req.params as { number: string };
-    const found = findDocument(store.root, number);
+    const found = findDocument(activeStore.root, number);
     if (!found) return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
     const document = parseInvoiceDocument(readFileSync(found.path, 'utf8'), {
-      vatRegistered: store.profile.issuer.vat_registered,
+      vatRegistered: activeStore.profile.issuer.vat_registered,
     });
     return reply
       .type('text/plain; charset=utf-8')
@@ -618,8 +708,9 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   });
 
   app.get('/invoices/:number/pdf', async (req, reply) => {
+    const activeStore = reqStore(req);
     const { number } = req.params as { number: string };
-    const found = findDocument(store.root, number);
+    const found = findDocument(activeStore.root, number);
     if (!found) return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
 
     const cached = pdfPathFor(found.path);
@@ -628,9 +719,9 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       bytes = readFileSync(cached);
     } else {
       const document = parseInvoiceDocument(readFileSync(found.path, 'utf8'), {
-        vatRegistered: store.profile.issuer.vat_registered,
+        vatRegistered: activeStore.profile.issuer.vat_registered,
       });
-      const rendered = await invoicePdf(document.invoice, store.profile);
+      const rendered = await invoicePdf(document.invoice, activeStore.profile);
       bytes = Buffer.from(rendered.bytes);
     }
 
@@ -642,8 +733,9 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   });
 
   app.get('/invoices/:number/isdoc', async (req, reply) => {
+    const activeStore = reqStore(req);
     const { number } = req.params as { number: string };
-    const found = findDocument(store.root, number);
+    const found = findDocument(activeStore.root, number);
     if (!found) return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
 
     // Like the PDF route, this writes nothing: an export that is not on disk is
@@ -654,9 +746,9 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       xml = readFileSync(cached, 'utf8');
     } else {
       const document = parseInvoiceDocument(readFileSync(found.path, 'utf8'), {
-        vatRegistered: store.profile.issuer.vat_registered,
+        vatRegistered: activeStore.profile.issuer.vat_registered,
       });
-      xml = isdocXml(document.invoice, store.profile, store.profile.defaults.decimals).xml;
+      xml = isdocXml(document.invoice, activeStore.profile, activeStore.profile.defaults.decimals).xml;
     }
 
     const name = basename(found.path).replace(/\.md$/, '.isdoc');
@@ -667,14 +759,15 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   });
 
   app.setNotFoundHandler(async (req, reply) => {
+    const activeStore = reqStore(req);
     const pathOnly = req.url.split('?')[0] ?? '';
     if (pathOnly.startsWith('/invoices/')) {
       const number = decodeURIComponent(pathOnly.split('/')[2] ?? '');
-      const known = recordSummaries(store.root).records.map((r) => r.number);
+      const known = recordSummaries(activeStore.root).records.map((r) => r.number);
       return reply
         .code(404)
         .type('text/html; charset=utf-8')
-        .send(notFoundPage(number, known, mark, writable));
+        .send(notFoundPage(number, known, markOf(activeStore), writable));
     }
     return reply.code(404).type('text/plain; charset=utf-8').send('not found\n');
   });

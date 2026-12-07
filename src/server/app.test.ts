@@ -3,7 +3,7 @@
  * router, the real handlers and the real templates.
  */
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify as toYaml } from 'yaml';
@@ -694,31 +694,42 @@ describe('dashboard password authentication', () => {
     expect(invRes.headers.location).toBe('/login?next=%2Finvoices%2F2026-0001');
   });
 
-  it('serves the login page on GET /login', async () => {
+  it('serves the login page with username and password inputs on GET /login', async () => {
     const res = await authApp.inject({ method: 'GET', url: '/login' });
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('Přihlášení');
     expect(res.body).toContain('<form method="POST" action="/login">');
+    expect(res.body).toContain('name="username"');
+    expect(res.body).toContain('name="password"');
     expect(res.body).toContain('rel="icon" type="image/png" href="/assets/logo.png"');
   });
 
-  it('rejects invalid password with 401 and error message', async () => {
-    const res = await authApp.inject({
+  it('rejects invalid username or password with 401 and generic error message', async () => {
+    const wrongPass = await authApp.inject({
       method: 'POST',
       url: '/login',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      payload: new URLSearchParams({ password: 'wrong' }).toString(),
+      payload: new URLSearchParams({ username: 'tung', password: 'wrong' }).toString(),
     });
-    expect(res.statusCode).toBe(401);
-    expect(res.body).toContain('Nesprávné heslo');
+    expect(wrongPass.statusCode).toBe(401);
+    expect(wrongPass.body).toContain('Nesprávné uživatelské jméno nebo heslo');
+
+    const wrongUser = await authApp.inject({
+      method: 'POST',
+      url: '/login',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams({ username: 'unknown', password: PASSWORD }).toString(),
+    });
+    expect(wrongUser.statusCode).toBe(401);
+    expect(wrongUser.body).toContain('Nesprávné uživatelské jméno nebo heslo');
   });
 
-  it('accepts correct password, sets session cookie and redirects', async () => {
+  it('accepts tung username and password, sets session cookie, and renders logout confirmation dialog', async () => {
     const res = await authApp.inject({
       method: 'POST',
       url: '/login',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      payload: new URLSearchParams({ password: PASSWORD, next: '/invoices' }).toString(),
+      payload: new URLSearchParams({ username: 'tung', password: PASSWORD, next: '/invoices' }).toString(),
     });
     expect(res.statusCode).toBe(302);
     expect(res.headers.location).toBe('/invoices');
@@ -732,7 +743,9 @@ describe('dashboard password authentication', () => {
     });
     expect(authedRes.statusCode).toBe(200);
     expect(authedRes.body).toContain('Faktury');
-    expect(authedRes.body).toContain('Odhlásit');
+    expect(authedRes.body).toContain('data-alert-open="logout-dialog"');
+    expect(authedRes.body).toContain('id="logout-dialog"');
+    expect(authedRes.body).toContain('action="/logout"');
   });
 
   it('blocks protocol-relative open redirects on /login', async () => {
@@ -740,16 +753,75 @@ describe('dashboard password authentication', () => {
       method: 'POST',
       url: '/login',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      payload: new URLSearchParams({ password: PASSWORD, next: '//evil.example/phish' }).toString(),
+      payload: new URLSearchParams({
+        username: 'tung',
+        password: PASSWORD,
+        next: '//evil.example/phish',
+      }).toString(),
     });
     expect(res.statusCode).toBe(302);
     expect(res.headers.location).toBe('/');
   });
 
-  it('clears session cookie on /logout', async () => {
-    const res = await authApp.inject({ method: 'GET', url: '/logout' });
-    expect(res.statusCode).toBe(302);
-    expect(res.headers.location).toBe('/login');
-    expect(res.headers['set-cookie']).toContain('Max-Age=0');
+  it('clears session cookie on POST and GET /logout', async () => {
+    const postRes = await authApp.inject({ method: 'POST', url: '/logout' });
+    expect(postRes.statusCode).toBe(302);
+    expect(postRes.headers.location).toBe('/login');
+    expect(postRes.headers['set-cookie']).toContain('Max-Age=0');
+
+    const getRes = await authApp.inject({ method: 'GET', url: '/logout' });
+    expect(getRes.statusCode).toBe(302);
+    expect(getRes.headers.location).toBe('/login');
+    expect(getRes.headers['set-cookie']).toContain('Max-Age=0');
+  });
+
+  it('isolates data per authenticated user', async () => {
+    const rootB = mkdtempSync(join(tmpdir(), 'invoicer-user-b-'));
+    writeFileSync(
+      join(rootB, 'profile.yaml'),
+      toYaml({ ...DEMO_PROFILE, issuer: { ...DEMO_PROFILE.issuer, name: 'Alice Studio', wordmark: 'alice' } }),
+      'utf8',
+    );
+    const storeB = openStore({ root: rootB });
+    const multiApp = buildApp({
+      store,
+      now: NOW,
+      users: [
+        { username: 'tung', password: PASSWORD, store },
+        { username: 'alice', password: 'alice-password', store: storeB },
+      ],
+    });
+
+    try {
+      const loginA = await multiApp.inject({
+        method: 'POST',
+        url: '/login',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        payload: new URLSearchParams({ username: 'tung', password: PASSWORD }).toString(),
+      });
+      const loginB = await multiApp.inject({
+        method: 'POST',
+        url: '/login',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        payload: new URLSearchParams({ username: 'alice', password: 'alice-password' }).toString(),
+      });
+
+      const viewA = await multiApp.inject({
+        method: 'GET',
+        url: '/invoices',
+        headers: { cookie: loginA.headers['set-cookie'] as string },
+      });
+      const viewB = await multiApp.inject({
+        method: 'GET',
+        url: '/invoices',
+        headers: { cookie: loginB.headers['set-cookie'] as string },
+      });
+
+      expect(viewA.body).toContain('2026-0001');
+      expect(viewB.body).not.toContain('2026-0001');
+    } finally {
+      await multiApp.close();
+      rmSync(rootB, { recursive: true, force: true });
+    }
   });
 });

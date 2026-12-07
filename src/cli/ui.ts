@@ -31,18 +31,42 @@ const store = openStore({
   ...(profilePath ? { profilePath } : {}),
 });
 
+const username = (flag(args, '--user') ?? process.env.INVOICER_USER ?? 'tung').trim().toLowerCase() || 'tung';
 const password = flag(args, '--password') ?? process.env.INVOICER_PASSWORD ?? store.profile.auth?.password;
+
+let users: { username: string; password: string; store: ReturnType<typeof openStore> }[] | undefined;
+if (process.env.INVOICER_USERS) {
+  const parsed = JSON.parse(process.env.INVOICER_USERS) as {
+    username: string;
+    password: string;
+    data: string;
+    profile?: string;
+  }[];
+  users = parsed.map((u) => ({
+    username: u.username,
+    password: u.password,
+    store: openStore({
+      root: u.data,
+      ...(u.profile ? { profilePath: u.profile } : {}),
+    }),
+  }));
+}
 
 const app = buildApp({
   store,
   ...(writable ? { writable: true } : {}),
-  ...(password ? { password } : {}),
+  ...(users ? { users } : password ? { username, password } : {}),
 });
 await app.listen({ port, host });
+const authDesc = users
+  ? `enabled (${users.length} users: ${users.map((u) => u.username).join(', ')})`
+  : password
+    ? `enabled (user: ${username})`
+    : 'disabled (open access)';
 process.stdout.write(
   `invoicer: http://${host}:${port}\ninvoicer: data ${store.root}\ninvoicer: profile ${store.profilePath}\n` +
     `invoicer: mode ${writable ? 'writable — the new/edit forms are served' : 'read-only'}\n` +
-    `invoicer: auth ${password ? 'enabled (password protected)' : 'disabled (open access)'}\n`,
+    `invoicer: auth ${authDesc}\n`,
 );
 
 

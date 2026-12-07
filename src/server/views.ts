@@ -762,6 +762,7 @@ export interface LayoutOptions {
    */
   writable?: boolean;
   authenticated?: boolean;
+  username?: string;
 }
 
 const RAIL_ICON: Record<string, string> = {
@@ -790,7 +791,22 @@ export function layout(opts: LayoutOptions): string {
 
   const logoutSidebar =
     opts.authenticated === true
-      ? `<a href="/logout" class="sidebar-link" title="Odhlásit se">${RAIL_ICON.logout}<span>Odhlásit</span></a>`
+      ? `<button type="button" class="sidebar-link" data-alert-open="logout-dialog" title="Odhlásit se" style="width:100%;border:0;background:transparent;cursor:pointer;text-align:left;font-family:inherit;">${RAIL_ICON.logout}<span>${opts.username ? `Odhlásit (${h(opts.username)})` : 'Odhlásit'}</span></button>`
+      : '';
+  const logoutDialog =
+    opts.authenticated === true
+      ? `<div id="logout-dialog" class="alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="logout-title" aria-describedby="logout-desc">
+  <div class="alert-dialog">
+    <h3 id="logout-title" class="alert-title">Odhlásit se?</h3>
+    <p id="logout-desc" class="alert-desc">Budete odhlášeni${opts.username ? ` z účtu <strong>${h(opts.username)}</strong>` : ''} a přesměrováni na přihlašovací stránku.</p>
+    <div class="alert-footer">
+      <button type="button" class="button" data-alert-close>Zrušit</button>
+      <form method="POST" action="/logout" style="display:inline-flex;margin:0;">
+        <button type="submit" class="button btn-primary">Odhlásit se</button>
+      </form>
+    </div>
+  </div>
+</div>`
       : '';
 
   return `<!doctype html>
@@ -842,6 +858,7 @@ try { if (localStorage.getItem('invoicer_sidebar') === 'collapsed') document.bod
     </div>
   </div>
 </div>
+${logoutDialog}
 <div id="chart-tip" class="chart-tip" role="status" aria-hidden="true"></div>
 <script>
 (function() {
@@ -1148,6 +1165,7 @@ export interface DashboardView {
   root: string;
   writable?: boolean;
   authenticated?: boolean;
+  username?: string;
 }
 
 export function dashboardPage(view: DashboardView): string {
@@ -1315,6 +1333,7 @@ ${issueList(dashboard.issues)}`;
     footer: `<span>${h(root)}</span><span>${h(formatPragueDateTime(dashboard.generatedAt))}</span>`,
     ...(view.writable === true ? { writable: true } : {}),
     ...(view.authenticated === true ? { authenticated: true } : {}),
+    ...(view.username ? { username: view.username } : {}),
   });
 }
 
@@ -1339,6 +1358,7 @@ export interface ListView {
   years: readonly number[];
   writable?: boolean;
   authenticated?: boolean;
+  username?: string;
 }
 
 export function listPage(view: ListView): string {
@@ -1387,6 +1407,7 @@ ${issueList(view.issues)}`;
     footer: `<span>${h(view.root)}</span><span>${view.records.length} faktur</span>`,
     ...(view.writable === true ? { writable: true } : {}),
     ...(view.authenticated === true ? { authenticated: true } : {}),
+    ...(view.username ? { username: view.username } : {}),
   });
 }
 
@@ -1397,6 +1418,7 @@ export interface ClientsView {
   root: string;
   writable?: boolean;
   authenticated?: boolean;
+  username?: string;
 }
 
 /**
@@ -1460,6 +1482,7 @@ ${issueList(view.issues)}`;
     footer: `<span>${h(view.root)}</span><span>${view.clients.length} klientů</span>`,
     ...(view.writable === true ? { writable: true } : {}),
     ...(view.authenticated === true ? { authenticated: true } : {}),
+    ...(view.username ? { username: view.username } : {}),
   });
 }
 
@@ -1502,6 +1525,7 @@ export interface DetailView {
   fileName: string;
   writable?: boolean;
   authenticated?: boolean;
+  username?: string;
 }
 
 export function detailPage(view: DetailView): string {
@@ -1670,6 +1694,7 @@ ${
     footer: `<span>${h(view.path)}</span><span>${h(view.client)}</span>`,
     ...(view.writable === true ? { writable: true } : {}),
     ...(view.authenticated === true ? { authenticated: true } : {}),
+    ...(view.username ? { username: view.username } : {}),
   });
 }
 
@@ -1712,6 +1737,7 @@ export interface NewInvoiceView {
   itemRows?: number;
   writable?: boolean;
   authenticated?: boolean;
+  username?: string;
 }
 
 const CURRENCY_CHOICES: readonly (readonly [string, string])[] = [
@@ -2008,14 +2034,16 @@ ${problems}
       : `<span>uloží se do ${h(view.root)}</span><span>číslo bude ${h(view.nextNumber)}</span>`,
     ...(view.writable === true ? { writable: true } : {}),
     ...(view.authenticated === true ? { authenticated: true } : {}),
+    ...(view.username ? { username: view.username } : {}),
   });
 }
 
-export function loginPage(opts: { error?: string; next?: string } = {}): string {
+export function loginPage(opts: { error?: string; next?: string; username?: string } = {}): string {
   const errorBanner = opts.error
     ? `<div style="background:rgba(248,81,73,0.15);border:1px solid #f85149;color:#ff7b72;padding:10px 14px;border-radius:6px;font-size:13px;margin-bottom:16px;text-align:center;">${h(opts.error)}</div>`
     : '';
   const nextInput = opts.next ? `<input type="hidden" name="next" value="${h(opts.next)}">` : '';
+  const usernameVal = opts.username ?? '';
 
   return `<!doctype html>
 <html lang="cs">
@@ -2066,13 +2094,17 @@ export function loginPage(opts: { error?: string; next?: string } = {}): string 
       <img src="/assets/logo.png" class="nav-logo" alt="" width="20" height="20" onerror="this.style.display='none'">
       <h1 style="font-size:18px;margin:0;letter-spacing:-0.02em;">Přihlášení</h1>
     </div>
-    <p style="margin:0 0 20px;font-size:13px;color:var(--dim);">Zadejte heslo pro přístup do Invoiceru.</p>
+    <p style="margin:0 0 20px;font-size:13px;color:var(--dim);">Zadejte uživatelské jméno a heslo pro přístup do Invoiceru.</p>
     ${errorBanner}
     <form method="POST" action="/login">
       ${nextInput}
       <div style="margin-bottom:14px;">
+        <label for="username" style="display:block;font-size:13px;font-weight:500;color:var(--fg);margin-bottom:6px;">Uživatelské jméno</label>
+        <input type="text" id="username" name="username" value="${h(usernameVal)}" required autocomplete="username" autocapitalize="none" spellcheck="false" autofocus style="width:100%;height:38px;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font-size:14px;outline:none;box-sizing:border-box;">
+      </div>
+      <div style="margin-bottom:14px;">
         <label for="password" style="display:block;font-size:13px;font-weight:500;color:var(--fg);margin-bottom:6px;">Heslo</label>
-        <input type="password" id="password" name="password" required autofocus style="width:100%;height:38px;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font-size:14px;outline:none;box-sizing:border-box;">
+        <input type="password" id="password" name="password" required autocomplete="current-password" style="width:100%;height:38px;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font-size:14px;outline:none;box-sizing:border-box;">
       </div>
       <button type="submit" class="login-btn">Přihlásit se</button>
     </form>
