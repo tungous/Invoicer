@@ -140,10 +140,11 @@ describe('the dashboard', () => {
     expect(response.body).toContain('650,00 Kč');
   });
 
-  it('renders an SVG chart with one bar per month', async () => {
+  it('renders an SVG area chart with one point per month', async () => {
     const response = await get('/');
-    expect(response.body.match(/class="chart-bar/g)).toHaveLength(12);
-    expect(response.body).toContain('chart-bar-now');
+    expect(response.body.match(/class="area-hit"/g)).toHaveLength(12);
+    expect(response.body).toContain('class="area-line"');
+    expect(response.body).toContain('class="area-fill"');
   });
 
   it('offers the same series as text', async () => {

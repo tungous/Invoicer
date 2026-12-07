@@ -13,7 +13,7 @@ import { dec, decToMinor, formatMinor, localeFor } from '../core/money';
 import type { ClientRecord } from '../invoice/clients';
 import { currencyTotals, type CurrencyTotal, type Dashboard, type Outstanding } from '../invoice/summary';
 import type { RecordSummary } from '../invoice/store';
-import { barChartAscii, barChartSvg, escapeXml as h, type Bar } from './chart';
+import { areaChartSvg, barChartAscii, escapeXml as h, type Bar } from './chart';
 import { ITEM_ROWS, MAX_ITEM_ROWS, itemRowsUsed } from './form';
 
 /** The application's name, as it appears in the browser tab. */
@@ -97,16 +97,16 @@ export const STYLE = `
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 140ms; }
 :root {
   color-scheme: dark;
-  --bg: #0c0c0d;
-  --fg: #f4f4f5;
+  --bg: #09090b;
+  --fg: #fafafa;
   --dim: #a1a1aa;
   --faint: #71717a;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.14);
-  --panel: #141416;
-  --panel-elevated: #1c1c1f;
+  --line: #27272a;
+  --line-strong: #3f3f46;
+  --panel: #09090b;
+  --panel-elevated: #18181b;
   --inset: #09090b;
-  --accent: #f4f4f5;
+  --accent: #fafafa;
   --info: #fbbf24;
   --good: #4ade80;
   --warn: #fbbf24;
@@ -114,7 +114,7 @@ export const STYLE = `
   --paper: #ffffff;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
-  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --bevel: none;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -337,15 +337,101 @@ tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
 .chart-tick, .chart-axis { fill: var(--faint); font-size: 11px; font-family: var(--mono); }
 .chart-tip {
   position: fixed; top: 0; left: 0; z-index: 1100; pointer-events: none;
-  padding: 6px 10px; border-radius: 8px; font-size: 12px; font-family: var(--mono);
-  background: #242429; color: var(--fg); border: 1px solid var(--line-strong);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55), var(--bevel);
+  padding: 8px 10px; border-radius: 8px; font-size: 12px;
+  background: #09090b; color: var(--fg); border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
   opacity: 0; transition: opacity 0.12s ease; white-space: nowrap;
+  display: flex; align-items: center; gap: 8px;
 }
 .chart-tip.visible {
-  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.12s ease;
+  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.12s ease;
 }
-.chart-tip strong { color: #ffffff; font-weight: 600; margin-left: 6px; }
+.chart-tip-swatch { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+.chart-tip-label { color: var(--dim); }
+.chart-tip strong { color: #fafafa; font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+.area-dot, .area-crosshair { transition: opacity 0.1s ease; pointer-events: none; }
+.area-hit { cursor: crosshair; }
+
+.btn-group {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+.btn-group .button {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.btn-group .button:first-child {
+  margin-left: 0;
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+.btn-group .button:last-child {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+.btn-group .button:hover,
+.btn-group .button:focus-visible { z-index: 1; position: relative; }
+
+.button.btn-primary {
+  background: var(--fg);
+  color: #18181b;
+  border-color: var(--fg);
+  font-weight: 500;
+}
+.button.btn-primary:hover {
+  background: #e4e4e7;
+  border-color: #e4e4e7;
+  color: #18181b;
+}
+
+.data-table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.data-table-toolbar .segmented { margin: 0; }
+.data-table-search {
+  width: 240px;
+  max-width: 100%;
+  height: 36px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 11px;
+  font: inherit;
+  font-size: 13px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.data-table-search:focus {
+  outline: 0;
+  border-color: var(--line-strong);
+  box-shadow: 0 0 0 2px rgba(212, 212, 216, 0.14);
+}
+.data-table-search::placeholder { color: var(--faint); }
+@media (max-width: 760px) {
+  .data-table-search { width: 100%; font-size: 16px; }
+}
+
+.alert-backdrop {
+  position: fixed; inset: 0; z-index: 1200;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(2px);
+  display: none; align-items: center; justify-content: center; padding: 16px;
+}
+.alert-backdrop[data-open="true"] { display: flex; }
+.alert-dialog {
+  width: 100%; max-width: 420px;
+  background: #09090b; border: 1px solid var(--line); border-radius: 12px;
+  padding: 22px 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+}
+.alert-title { font-size: 16px; font-weight: 600; color: var(--fg); margin: 0 0 8px; letter-spacing: -0.015em; }
+.alert-desc { font-size: 13.5px; color: var(--dim); margin: 0 0 20px; line-height: 1.5; }
+.alert-footer { display: flex; justify-content: flex-end; gap: 8px; }
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }
   .chart-tip.visible { transition: opacity 0.1s ease; }
@@ -617,7 +703,7 @@ export function layout(opts: LayoutOptions): string {
         <span>${h(activeLabel)}</span>
       </div>
       <div class="topbar-actions">
-        ${opts.writable === true && opts.active !== 'new' ? '<a href="/invoices/new" class="button">+ Nová faktura</a>' : ''}
+        ${opts.writable === true && opts.active !== 'new' ? '<a href="/invoices/new" class="button btn-primary">+ Nová faktura</a>' : ''}
       </div>
       <nav class="mobile-nav">${mobileLinks}${logoutMobile}</nav>
     </header>
@@ -631,39 +717,105 @@ export function layout(opts: LayoutOptions): string {
 <script>
 (function() {
   var tip = document.getElementById('chart-tip');
-  if (!tip) return;
-  var bars = document.querySelectorAll('.chart-bar[data-label]');
-  if (!bars.length) return;
-  function show(bar) {
-    var label = bar.getAttribute('data-label') || '';
-    var value = bar.getAttribute('data-value') || '';
-    tip.innerHTML = '';
-    var s1 = document.createElement('span');
-    s1.className = 'dim';
-    s1.textContent = label;
-    var s2 = document.createElement('strong');
-    s2.textContent = value;
-    tip.appendChild(s1);
-    tip.appendChild(s2);
-    var r = bar.getBoundingClientRect();
-    var tw = tip.offsetWidth;
-    var th = tip.offsetHeight;
-    var x = Math.min(Math.max(8, r.left + r.width / 2 - tw / 2), window.innerWidth - tw - 8);
-    var y = Math.max(8, r.top - th - 8);
-    tip.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
-    tip.style.opacity = '1';
-    requestAnimationFrame(function() { tip.classList.add('visible'); });
+  if (tip) {
+    function showTip(label, value, color, anchorRect) {
+      tip.innerHTML = '';
+      var sw = document.createElement('span');
+      sw.className = 'chart-tip-swatch';
+      sw.style.background = color || '#3b82f6';
+      var s1 = document.createElement('span');
+      s1.className = 'chart-tip-label';
+      s1.textContent = label;
+      var s2 = document.createElement('strong');
+      s2.textContent = value;
+      tip.appendChild(sw);
+      tip.appendChild(s1);
+      tip.appendChild(s2);
+      var tw = tip.offsetWidth;
+      var th = tip.offsetHeight;
+      var x = Math.min(Math.max(8, anchorRect.left + anchorRect.width / 2 - tw / 2), window.innerWidth - tw - 8);
+      var y = Math.max(8, anchorRect.top - th - 10);
+      tip.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
+      tip.style.opacity = '1';
+      requestAnimationFrame(function() { tip.classList.add('visible'); });
+    }
+    function hideTip() {
+      tip.style.opacity = '0';
+      tip.classList.remove('visible');
+    }
+    document.querySelectorAll('.area-chart').forEach(function(svg) {
+      var cross = svg.querySelector('.area-crosshair');
+      var dots = svg.querySelectorAll('.area-dot');
+      function clearSvg() {
+        if (cross) cross.setAttribute('opacity', '0');
+        dots.forEach(function(d) { d.setAttribute('opacity', '0'); });
+        hideTip();
+      }
+      svg.querySelectorAll('.area-hit').forEach(function(hit) {
+        function activate() {
+          var idx = hit.getAttribute('data-idx');
+          var px = hit.getAttribute('data-x') || '0';
+          if (cross) {
+            cross.setAttribute('x1', px);
+            cross.setAttribute('x2', px);
+            cross.setAttribute('opacity', '1');
+          }
+          var activeDot = null;
+          dots.forEach(function(d) {
+            var match = d.getAttribute('data-dot-idx') === idx;
+            d.setAttribute('opacity', match ? '1' : '0');
+            if (match) activeDot = d;
+          });
+          var rect = (activeDot || hit).getBoundingClientRect();
+          showTip(hit.getAttribute('data-label') || '', hit.getAttribute('data-value') || '', hit.getAttribute('data-color') || '#3b82f6', rect);
+        }
+        hit.addEventListener('mouseenter', activate);
+        hit.addEventListener('touchstart', activate, { passive: true });
+      });
+      svg.addEventListener('mouseleave', clearSvg);
+    });
+    document.addEventListener('scroll', hideTip, { passive: true });
   }
-  function hide() {
-    tip.style.opacity = '0';
-    tip.classList.remove('visible');
-  }
-  bars.forEach(function(bar) {
-    bar.addEventListener('mouseenter', function() { show(bar); });
-    bar.addEventListener('mouseleave', hide);
-    bar.addEventListener('touchstart', function() { show(bar); }, { passive: true });
+
+  document.querySelectorAll('[data-table-search]').forEach(function(input) {
+    var targetId = input.getAttribute('data-table-search');
+    var table = targetId ? document.getElementById(targetId) : null;
+    if (!table) return;
+    var rows = Array.prototype.slice.call(table.querySelectorAll('tbody tr'));
+    input.addEventListener('input', function() {
+      var q = input.value.trim().toLowerCase();
+      rows.forEach(function(row) {
+        var text = (row.textContent || '').toLowerCase();
+        row.style.display = !q || text.indexOf(q) !== -1 ? '' : 'none';
+      });
+    });
   });
-  document.addEventListener('scroll', hide, { passive: true });
+
+  document.querySelectorAll('[data-alert-open]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var id = btn.getAttribute('data-alert-open');
+      var dlg = id ? document.getElementById(id) : null;
+      if (dlg) dlg.setAttribute('data-open', 'true');
+    });
+  });
+  document.querySelectorAll('[data-alert-close]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var dlg = btn.closest('.alert-backdrop');
+      if (dlg) dlg.removeAttribute('data-open');
+    });
+  });
+  document.querySelectorAll('.alert-backdrop').forEach(function(backdrop) {
+    backdrop.addEventListener('click', function(e) {
+      if (e.target === backdrop) backdrop.removeAttribute('data-open');
+    });
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.alert-backdrop[data-open="true"]').forEach(function(dlg) {
+        dlg.removeAttribute('data-open');
+      });
+    }
+  });
 })();
 </script>
 </body>
@@ -683,15 +835,17 @@ function seriesBars(dashboard: Dashboard, currency: string): Bar[] {
   });
 }
 
-function chartPanel(dashboard: Dashboard, currency: string, mark: string): string {
+function chartPanel(dashboard: Dashboard, currency: string, _mark: string): string {
   const bars = seriesBars(dashboard, currency);
   const format = formatterFor(currency);
   const billed = bars.filter((bar) => bar.value > 0n).length;
-  const svg = barChartSvg({
+  const color = currency === 'CZK' ? '#3b82f6' : '#22c55e';
+  const svg = areaChartSvg({
     bars,
     format,
     title: `Fakturováno po měsících, ${currency}`,
-    highlightLast: true,
+    color,
+    id: currency.toLowerCase(),
   });
   const ascii = barChartAscii({ bars, format })
     .split('\n')
@@ -972,11 +1126,14 @@ export function listPage(view: ListView): string {
   const body = `
 <h1>Faktury</h1>
 <p class="sub">${view.records.length} položek</p>
-<div class="segmented" role="navigation" aria-label="Filtr stavu">${filters}</div>
+<div class="data-table-toolbar">
+  <div class="segmented" role="navigation" aria-label="Filtr stavu">${filters}</div>
+  <input type="search" class="data-table-search" data-table-search="invoices-table" placeholder="Hledat odběratele nebo číslo..." aria-label="Hledat faktury">
+</div>
 <section class="panel">
 ${
   rows
-    ? `<div class="table-wrap"><table><thead><tr><th>Číslo</th><th>Vystaveno</th><th>Splatnost</th><th>Odběratel</th><th class="num">Částka</th><th class="num">Stav</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    ? `<div class="table-wrap"><table id="invoices-table"><thead><tr><th>Číslo</th><th>Vystaveno</th><th>Splatnost</th><th>Odběratel</th><th class="num">Částka</th><th class="num">Stav</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : '<div class="empty">Žádné faktury.</div>'
 }
 </section>
@@ -1020,8 +1177,7 @@ export function clientsPage(view: ClientsView): string {
       const repeatHref = `${newHref}&repeat=1`;
       const actions =
         view.writable === true
-          ? `<a class="button" href="${h(newHref)}">Nová</a>
-             <a class="button" href="${h(repeatHref)}" title="Nová faktura s položkami z poslední faktury">Zopakovat</a>`
+          ? `<div class="btn-group"><a class="button" href="${h(newHref)}">Nová</a><a class="button" href="${h(repeatHref)}" title="Nová faktura s položkami z poslední faktury">Zopakovat</a></div>`
           : '';
       return (
         `<tr><td><strong>${h(client.name)}</strong>` +
@@ -1043,10 +1199,14 @@ export function clientsPage(view: ClientsView): string {
 <p class="sub">${view.clients.length} odběratelů z uložených faktur${
     view.writable === true ? ' · „Zopakovat“ předvyplní položky z poslední faktury' : ''
   }</p>
+<div class="data-table-toolbar">
+  <span></span>
+  <input type="search" class="data-table-search" data-table-search="clients-table" placeholder="Hledat odběratele nebo IČO..." aria-label="Hledat klienty">
+</div>
 <section class="panel">
 ${
   rows
-    ? `<div class="table-wrap"><table><thead><tr><th>Odběratel</th><th>Adresa</th><th class="num">Faktur</th><th>Poslední</th><th class="num">Částka</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    ? `<div class="table-wrap"><table id="clients-table"><thead><tr><th>Odběratel</th><th>Adresa</th><th class="num">Faktur</th><th>Poslední</th><th class="num">Částka</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
     : '<div class="empty">Zatím žádní odběratelé. Vzniknou první fakturou.</div>'
 }
 </section>
@@ -1127,12 +1287,14 @@ ${
 <div class="actions">
   ${
     view.writable
-      ? `<a class="button" href="/invoices/${h(view.number)}/edit">Upravit</a>`
+      ? `<a class="button btn-primary" href="/invoices/${h(view.number)}/edit">Upravit</a>`
       : ''
   }
-  <a class="button" href="/invoices/${h(view.number)}/pdf">PDF</a>
-  <a class="button" href="/invoices/${h(view.number)}/isdoc">ISDOC</a>
-  <a class="button" href="/invoices/${h(view.number)}/sheet">List .txt</a>
+  <div class="btn-group">
+    <a class="button" href="/invoices/${h(view.number)}/pdf">PDF</a>
+    <a class="button" href="/invoices/${h(view.number)}/isdoc">ISDOC</a>
+    <a class="button" href="/invoices/${h(view.number)}/sheet">List .txt</a>
+  </div>
   ${
     view.writable
       ? `<form method="post" action="/invoices/${h(view.number)}/status" class="status-form">
@@ -1146,12 +1308,28 @@ ${
           </select>
           <button class="button" type="submit">Změnit stav</button>
         </form>
-        <form method="post" action="/invoices/${h(view.number)}/delete" class="delete-form" onsubmit="return confirm('Opravdu smazat fakturu ${h(view.number)}? Tato akce je nevratná.');">
-          <button class="button button-bad" type="submit">Smazat fakturu</button>
-        </form>`
+        <div class="delete-form">
+          <button class="button button-bad" type="button" data-alert-open="delete-dialog">Smazat fakturu</button>
+        </div>`
       : ''
   }
 </div>
+${
+  view.writable
+    ? `<div id="delete-dialog" class="alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-desc">
+        <div class="alert-dialog">
+          <h3 id="delete-title" class="alert-title">Smazat fakturu ${h(view.number)}?</h3>
+          <p id="delete-desc" class="alert-desc">Tato akce je nevratná. Záznam i vygenerované soubory PDF a ISDOC budou trvale odstraněny.</p>
+          <div class="alert-footer">
+            <button type="button" class="button" data-alert-close>Zrušit</button>
+            <form method="post" action="/invoices/${h(view.number)}/delete" style="margin:0;">
+              <button type="submit" class="button button-bad">Smazat</button>
+            </form>
+          </div>
+        </div>
+      </div>`
+    : ''
+}
 
 <section class="panel">
   <h2>Položky</h2>
@@ -1630,16 +1808,17 @@ export function loginPage(opts: { error?: string; next?: string } = {}): string 
 </head>
 <body>
   <div class="login-card">
-    <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:24px;">
-      <img src="/assets/logo.png" class="nav-logo" alt="" width="24" height="24" onerror="this.style.display='none'">
-      <span style="font-weight:700;font-size:16px;color:var(--fg);">Invoicer</span>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+      <img src="/assets/logo.png" class="nav-logo" alt="" width="20" height="20" onerror="this.style.display='none'">
+      <h1 style="font-size:18px;margin:0;letter-spacing:-0.02em;">Přihlášení</h1>
     </div>
+    <p style="margin:0 0 20px;font-size:13px;color:var(--dim);">Zadejte heslo pro přístup do Invoiceru.</p>
     ${errorBanner}
     <form method="POST" action="/login">
       ${nextInput}
-      <div style="margin-bottom:12px;">
-        <label for="password" style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">Heslo</label>
-        <input type="password" id="password" name="password" required autofocus style="width:100%;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font-size:14px;outline:none;box-sizing:border-box;">
+      <div style="margin-bottom:14px;">
+        <label for="password" style="display:block;font-size:13px;font-weight:500;color:var(--fg);margin-bottom:6px;">Heslo</label>
+        <input type="password" id="password" name="password" required autofocus style="width:100%;height:38px;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font-size:14px;outline:none;box-sizing:border-box;">
       </div>
       <button type="submit" class="login-btn">Přihlásit se</button>
     </form>

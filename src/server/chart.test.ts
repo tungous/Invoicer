@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barChartAscii, barChartSvg, escapeXml, niceCeiling, type Bar } from './chart';
+import { areaChartSvg, barChartAscii, barChartSvg, escapeXml, niceCeiling, type Bar } from './chart';
 
 const bars: Bar[] = [
   { label: 'led 2026', value: 0n, display: '0,00 Kč' },
@@ -116,5 +116,17 @@ describe('barChartAscii', () => {
     const rows = mixed.split('\n');
     // both bars start at the same column, so the axis lines up
     expect(rows[0]?.indexOf('|')).toBe(rows[1]?.indexOf('|'));
+  });
+});
+
+describe('areaChartSvg', () => {
+  it('renders a smooth monotone curve, gradient fill, and interactive hit targets', () => {
+    const svg = areaChartSvg({ bars, format, title: 'Fakturováno', color: '#3b82f6', id: 'czk' });
+    expect(svg.startsWith('<svg')).toBe(true);
+    expect(svg).toContain('area-grad-czk');
+    expect(svg).toContain('class="area-line"');
+    expect(svg).toContain('class="area-fill"');
+    expect(svg.match(/class="area-hit"/g)).toHaveLength(3);
+    expect(svg).toContain('<title>úno 2026: 50,00 Kč</title>');
   });
 });
