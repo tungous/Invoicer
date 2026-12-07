@@ -35,7 +35,7 @@ import {
   recordSummaries,
   type Store,
 } from '../invoice/store';
-import { draftInvoice } from '../mcp/tools';
+import { draftInvoice } from '../invoice/draft';
 import {
   deleteInvoice,
   setInvoiceStatus,

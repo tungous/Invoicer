@@ -14,7 +14,7 @@
 
 import type { Profile } from '../core/profile';
 import type { Invoice } from '../core/schema';
-import type { DraftInput } from '../mcp/tools';
+import type { DraftInput } from '../invoice/draft';
 
 /** Blank rows are legal and skipped; this is just how many the form shows. */
 export const ITEM_ROWS = 6;

@@ -1,6 +1,6 @@
 # Invoicer
 
-An invoice service and web dashboard for a Czech OSVČ (non-VAT payer): **clean web UI, CLI & MCP server in, print-ready A4 PDF & ISDOC e-invoice out**.
+An invoice service and web dashboard for a Czech OSVČ (non-VAT payer): **clean web UI & CLI in, print-ready A4 PDF & ISDOC e-invoice out**.
 
 ![Invoicer Overview](docs/screenshots/overview.png)
 
@@ -16,7 +16,7 @@ An invoice service and web dashboard for a Czech OSVČ (non-VAT payer): **clean 
 - **Multi-user Authentication**: Username + password login (`INVOICER_USER` / `INVOICER_PASSWORD`, or `INVOICER_USERS` for isolated per-user data directories), HMAC-signed `HttpOnly` session cookies, per-IP rate limiting, and logout confirmation dialog.
 - **Print-ready A4 PDF & Terminal Sheet**: Monospace ASCII-framed sheet rendered identically in the terminal, web preview, and Chromium-printed A4 PDF.
 - **Czech Standards**: ISDOC 6.0.2 XML export (validated against the vendored official XSD) and SPAYD QR payment codes.
-- **Chat & CLI**: MCP server (`npm run mcp`) and full CLI (`sheet`, `new`, `pdf`, `isdoc`, `list`, `status`, `ui`).
+- **CLI**: Full CLI (`sheet`, `new`, `pdf`, `isdoc`, `list`, `status`, `ui`).
 
 ## Quick start
 
@@ -24,35 +24,8 @@ An invoice service and web dashboard for a Czech OSVČ (non-VAT payer): **clean 
 npm install
 cp profile.example.yaml ~/invoicer-data/profile.yaml   # then fill it in
 npm test
-npm run sheet                                          # preview the sheet
+npm run ui -- --port 3000 --data ~/invoicer-data --writable
 ```
-
-Register the MCP server, the `invoice` skill and the `/invoice` command with
-OpenCode (writes to `~/.config/opencode`, safe to re-run):
-
-```sh
-./install-opencode.sh
-```
-
-Restart OpenCode, then just ask:
-
-```
-/invoice Acme s.r.o. for June, 112 licences at 380 and 6 hours of consulting at 1400
-```
-
-## Chat workflow
-
-| Tool | Purpose |
-| --- | --- |
-| `draft_invoice` | validates, assigns the next free number, writes `<year>/<number> - <client>.md`, returns the sheet. `write: false` previews without touching the data repo. |
-| `render_invoice` | renders the PDF beside the record and runs the drift and A4 checks. |
-| `export_isdoc` | writes the ISDOC 6.0.2 e-invoice beside the record, for an accountant. `inline: true` returns the XML. |
-| `list_invoices` | stored invoices with exact per-currency totals, for the monthly overview. |
-| `update_status` | moves an invoice through `draft` → `sent` → `paid`, or `overdue` / `void`. |
-| `record_payment` | marks an invoice paid, recording the date, the amount (defaults to the total) and the method. |
-
-Numbers are derived from the documents already on disk, so a failed draft cannot
-burn one, and an existing document is never overwritten silently.
 
 ## The lifecycle
 
@@ -81,7 +54,6 @@ npm run status -- 2026-0001 sent
 npm run status -- 2026-0001 paid --paid-on 2026-07-10 --method "bank transfer"
 npm run ui     -- --port 3000        # the dashboard, read-only
 npm run ui     -- --port 3000 --writable   # …with new/edit/status/delete
-npm run mcp                          # the MCP server on stdio
 npm run typecheck
 ```
 
@@ -160,10 +132,7 @@ invoicer/                         # app engine (safe to share)
   src/render/   model · markdown · html/css · chrome→pdf · logo
   src/invoice/  the data repo: layout on disk, numbering, overview, monthly summary, lifecycle, reports
   src/export/   ISDOC 6.0.2 e-invoice (and the official XSD the tests validate against)
-  src/mcp/      the stdio server and its tools
-  src/server/   the dashboard: fastify routes, auth, templates, SVG charts
-  src/cli/      sheet · new · pdf · isdoc · list · status · ui · mcp
-  opencode/     the skill and the /invoice command (installed by the script)
+  src/cli/      sheet · new · pdf · isdoc · list · status · ui
   docker/       Dockerfile, compose, git-sync + restic timers, deployment notes
 
 invoicer-data/                    # separate data repo: carries IČO, IBAN, and invoices
