@@ -230,7 +230,7 @@ export async function invoicePdf(
   const templateMode = profile.print.template ?? 'sheet';
 
   if (templateMode === 'studio') {
-    const ctx = buildTemplateContext(invoice, profile);
+    const ctx = buildTemplateContext(invoice, profile, { qrMargin: 0 });
     const html = studioInvoiceHtml(ctx, profile);
     const result = await htmlToPdf(html, opts);
     return { ...result, ...(opts.includeHtml ? { html } : {}), fileBaseName: fileBaseName(invoice) };

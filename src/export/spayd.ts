@@ -58,10 +58,9 @@ export function buildSpaydString(opts: SpaydOptions): string {
 /**
  * Generates an SVG string synchronously from a SPAYD string.
  */
-export function generateQrSvg(spaydText: string): string {
+export function generateQrSvg(spaydText: string, margin = 2): string {
   const qr = QRCode.create(spaydText, { errorCorrectionLevel: 'M' });
   const size = qr.modules.size;
-  const margin = 2; // quiet zone around the QR
   const viewBoxSize = size + 2 * margin;
   let rects = '';
   for (let r = 0; r < size; r++) {
@@ -77,7 +76,7 @@ export function generateQrSvg(spaydText: string): string {
 /**
  * Generates an SVG data URI synchronously, suitable for both print (PDF) and HTML.
  */
-export function generateQrDataUri(spaydText: string): string {
-  const svg = generateQrSvg(spaydText);
+export function generateQrDataUri(spaydText: string, margin = 2): string {
+  const svg = generateQrSvg(spaydText, margin);
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }

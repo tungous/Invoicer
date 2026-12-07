@@ -137,7 +137,11 @@ export function inlineTemplateAssets(html: string, profile: LoadedProfile): stri
   return out;
 }
 
-export function buildTemplateContext(invoice: Invoice, profile: LoadedProfile): InvoiceTemplateContext {
+export function buildTemplateContext(
+  invoice: Invoice,
+  profile: LoadedProfile,
+  opts: { qrMargin?: number } = {},
+): InvoiceTemplateContext {
   const labels = labelsFor(invoice.lang);
   const decimals = profile.defaults.decimals;
   const format = (minor: bigint) =>
@@ -157,7 +161,7 @@ export function buildTemplateContext(invoice: Invoice, profile: LoadedProfile): 
       recipientName: payment.beneficiary,
       message: `Faktura ${invoice.number}`,
     });
-    qrDataUri = generateQrDataUri(spayd);
+    qrDataUri = generateQrDataUri(spayd, opts.qrMargin ?? 2);
   }
 
   let logoDataUri: string | null = null;
@@ -299,14 +303,14 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     align-items: flex-end;
     padding-bottom: 3.5mm;
     border-bottom: 0.6pt solid #888888;
-    margin-bottom: 7mm;
+    margin-bottom: 8mm;
   }
   .title {
     font-size: 46pt;
     font-weight: 400;
     letter-spacing: -0.035em;
     line-height: 0.92;
-    margin: 0 0 0 -2.5pt;
+    margin: 0;
   }
   .head-right { text-align: right; }
   .head-date {
@@ -314,7 +318,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     font-weight: 400;
     letter-spacing: -0.02em;
     line-height: 1.05;
-    margin-right: -1.5pt;
+    margin-right: 0;
     font-variant-numeric: tabular-nums;
   }
   .head-num {
@@ -327,7 +331,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 14mm;
-    margin-bottom: 7mm;
+    margin-bottom: 8mm;
   }
   .sec-title {
     font-size: 12.5pt;
@@ -337,7 +341,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
   }
   .kv {
     display: grid;
-    grid-template-columns: 33mm 1fr;
+    grid-template-columns: 28mm 1fr;
     column-gap: 4mm;
     row-gap: 1.2mm;
     font-size: 9pt;
@@ -349,7 +353,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-top: 5mm;
+    margin-top: 8mm;
     margin-bottom: 2.5mm;
   }
   .work-title {
@@ -357,7 +361,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     font-weight: 400;
     letter-spacing: -0.03em;
     line-height: 0.96;
-    margin: 0 0 0 -2pt;
+    margin: 0;
   }
   .work-price {
     font-size: 18pt;
@@ -391,7 +395,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
     width: 34mm;
     height: 34mm;
     margin-top: 5mm;
-    margin-left: -2.8mm;
+    margin-left: 0;
     display: block;
   }
   .total-col { text-align: right; }
@@ -792,7 +796,7 @@ export function renderInvoiceTemplateHtml(invoice: Invoice, profile: LoadedProfi
   const mode = profile.print.template ?? 'sheet';
   if (mode === 'sheet') return null;
 
-  const ctx = buildTemplateContext(invoice, profile);
+  const ctx = buildTemplateContext(invoice, profile, mode === 'studio' ? { qrMargin: 0 } : {});
   if (mode === 'studio') {
     return studioInvoiceHtml(ctx, profile);
   }
