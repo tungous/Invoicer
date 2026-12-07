@@ -1578,7 +1578,7 @@ ${
       : ''
   }
   <div class="btn-group">
-    <a class="button" href="/invoices/${h(view.number)}/pdf">PDF</a>
+    <a class="button" href="/invoices/${h(view.number)}/pdf" target="_blank" rel="noopener">PDF</a>
     <a class="button" href="/invoices/${h(view.number)}/isdoc">ISDOC</a>
     <a class="button" href="/invoices/${h(view.number)}/sheet">List .txt</a>
   </div>

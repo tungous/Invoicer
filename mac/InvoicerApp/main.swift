@@ -218,13 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    func webView(
-        _ webView: WKWebView,
-        createWebViewWith configuration: WKWebViewConfiguration,
-        for navigationAction: WKNavigationAction,
-        windowFeatures: WKWindowFeatures
-    ) -> WKWebView? {
-        guard let url = navigationAction.request.url else { return nil }
+    private func openPdfWindow(url: URL, configuration: WKWebViewConfiguration) {
         let rect = NSRect(x: 0, y: 0, width: 860, height: 980)
         let previewWin = NSWindow(
             contentRect: rect,
@@ -232,7 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             backing: .buffered,
             defer: false
         )
-        previewWin.title = url.lastPathComponent.isEmpty ? "Náhled PDF" : "Náhled PDF"
+        previewWin.title = "Náhled PDF"
         previewWin.appearance = NSAppearance(named: .darkAqua)
         previewWin.backgroundColor = NSColor(red: 9/255, green: 9/255, blue: 11/255, alpha: 1)
         previewWin.center()
@@ -253,10 +247,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             self.previewWindows.removeAll { $0 === win }
         }
         previewWeb.load(URLRequest(url: url))
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        guard let url = navigationAction.request.url else { return nil }
+        openPdfWindow(url: url, configuration: configuration)
         return nil
     }
 
     // MARK: - WKNavigationDelegate & WKDownloadDelegate
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        if webView === self.webView,
+           navigationAction.navigationType == .linkActivated,
+           let url = navigationAction.request.url,
+           url.path.hasSuffix("/pdf") {
+            openPdfWindow(url: url, configuration: webView.configuration)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
 
     func webView(
         _ webView: WKWebView,
