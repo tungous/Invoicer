@@ -104,8 +104,8 @@ function shadcnSelect(opts: {
     .map(
       ([val, text]) =>
         `<button type="button" class="ui-select-item" role="option" data-value="${h(val)}" aria-selected="${val === opts.value ? 'true' : 'false'}">` +
-        `<svg class="ui-select-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>` +
-        `<span>${h(text)}</span></button>`,
+        `<span>${h(text)}</span>` +
+        `<svg class="ui-select-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></button>`,
     )
     .join('');
   return `<div class="ui-select${opts.inline ? ' ui-select-inline' : ''}" data-select>
@@ -238,10 +238,10 @@ header.topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 28px;
+  padding: 0 28px 0 12px;
   gap: 12px;
 }
-.topbar-left { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.topbar-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .topbar-sep { width: 1px; height: 16px; background: var(--line); }
 .topbar-title {
   display: inline-flex; align-items: center; gap: 8px;
@@ -368,9 +368,6 @@ th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid rgba(255, 255, 255,
 th { color: var(--faint); font-weight: 500; font-size: 12px; }
 tr:last-child td { border-bottom: 0; }
 td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.data-table tbody tr { transition: background-color 0.12s ease; }
-.data-table tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
-
 .ui-select { position: relative; width: 100%; }
 .ui-select-inline { width: auto; min-width: 148px; }
 .ui-select-trigger {
@@ -389,18 +386,34 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 .ui-select[data-open="true"] .ui-select-chevron { transform: rotate(180deg); }
 .ui-select-content {
   position: absolute; top: calc(100% + 4px); left: 0; right: 0; min-width: 100%; z-index: 1050;
-  background: #09090b; border: 1px solid var(--line); border-radius: 8px; padding: 4px;
+  background: #111113; border: 1px solid var(--line); border-radius: 8px; padding: 4px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
   display: none; flex-direction: column; gap: 2px;
 }
-.ui-select[data-open="true"] .ui-select-content { display: flex; }
+.ui-select[data-open="true"] .ui-select { position: relative; width: 100%; }
+.ui-select-inline { width: auto; min-width: 148px; }
+.ui-select-trigger {
+  width: 100%; height: 36px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--bg); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 0 10px;
+  font: inherit; font-size: 13.5px; cursor: pointer; text-align: left;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.ui-select-trigger:hover { border-color: var(--line-strong); }
+.ui-select[data-open="true"] .ui-select-trigger {
+  border-color: var(--line-strong); box-shadow: 0 0 0 2px rgba(212, 212, 216, 0.14);
+}
+.ui-select-chevron { color: var(--faint); flex-shrink: 0; transition: transform 0.14s ease; }
+.ui-select[data-open="true"] .ui-select-chevron { transform: rotate(180deg); }
+.ui-select-content { display: flex; }
 .ui-select-item {
-  width: 100%; display: flex; align-items: center; gap: 8px;
-  padding: 6px 8px; border-radius: 5px; border: 0; background: transparent;
-  color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; text-align: left;
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 10px; border-radius: 6px; border: 0; background: transparent;
+  color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; text-align: left;
   transition: background-color 0.1s ease, color 0.1s ease;
 }
-.ui-select-item:hover { background: #18181b; color: var(--fg); }
+.ui-select-item:hover { background: #27272a; color: #fafafa; }
 .ui-select-item[aria-selected="true"] { color: #fafafa; background: #27272a; font-weight: 500; }
 .ui-select-check { opacity: 0; flex-shrink: 0; color: #fafafa; }
 .ui-select-item[aria-selected="true"] .ui-select-check { opacity: 1; }
