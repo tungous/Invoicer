@@ -258,7 +258,11 @@ header.topbar {
 .detail-header h1 { margin: 0; }
 .detail-total { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; color: var(--fg); line-height: 1.2; }
 
+@media (max-width: 960px) {
+  .overview-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 760px) {
+  .overview-kpis { grid-template-columns: 1fr; }
   body { font-size: 13px; }
   aside.sidebar {
     position: fixed; inset: 0 auto 0 0; z-index: 1200;
@@ -365,14 +369,16 @@ p.sub { margin: 0 0 22px; color: var(--dim); font-size: 13.5px; }
 .kpi .value { font-family: var(--mono); font-size: 24px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .kpi .value.small { font-size: 21px; }
 .kpi-spark { display: block; width: 100%; height: 42px; margin-top: 2px; overflow: visible; }
-.summary-card { padding: 20px 22px; margin-bottom: 16px; }
+.overview-grid { display: grid; grid-template-columns: minmax(250px, 1fr) 2fr; gap: 12px; align-items: stretch; }
+.overview-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.summary-card { display: flex; flex-direction: column; padding: 18px 20px; margin-top: 0; }
 .summary-label { display: flex; align-items: center; gap: 7px; color: var(--dim); font-size: 13px; font-weight: 500; }
 .summary-label svg { width: 15px; height: 15px; color: var(--faint); flex-shrink: 0; }
-.summary-value { font-family: var(--mono); font-size: 32px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; margin: 8px 0 10px; }
-.summary-breakdown { background: rgba(255, 255, 255, 0.025); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: 14px; }
+.summary-label .badge { margin-left: auto; }
+.summary-value { font-family: var(--mono); font-size: 28px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; margin: 14px 0 18px; }
+.summary-breakdown { background: rgba(255, 255, 255, 0.025); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: auto; }
 .summary-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13px; color: var(--dim); }
 .summary-line .mono { color: var(--fg); font-variant-numeric: tabular-nums; }
-.summary-line.total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; color: var(--fg); font-weight: 600; }
 
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); text-align: left; vertical-align: middle; }
@@ -520,7 +526,11 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
   box-shadow: 0 0 0 2px rgba(212, 212, 216, 0.14);
 }
 .data-table-search::placeholder { color: var(--faint); }
+@media (max-width: 960px) {
+  .overview-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 760px) {
+  .overview-kpis { grid-template-columns: 1fr; }
   .data-table-search { width: 100%; font-size: 16px; }
 }
 
@@ -1185,63 +1195,70 @@ export function dashboardPage(view: DashboardView): string {
   const ytdYear = dashboard.asOf.slice(0, 4);
   const paidCount = paid?.count ?? 0;
 
+  const yearRows =
+    dashboard.byYear.length > 0
+      ? dashboard.byYear
+          .map(
+            (y) =>
+              `<div class="summary-line"><span>${h(y.year)}</span><span class="mono">${moneyStacked(y.totals)}</span></div>`,
+          )
+          .join('')
+      : `<div class="summary-line"><span>${h(ytdYear)}</span><span class="mono">${moneyStacked([])}</span></div>`;
+
   const body = `
 <h1>Přehled</h1>
 <p class="sub">${empty ? 'Zatím žádné faktury.' : `${dashboard.count} faktur v evidenci, stav k ${h(formatDate(dashboard.asOf, 'cs'))}`}</p>
 
-<section class="panel summary-card">
-  <div class="summary-label">${KPI_ICON.total}<span>Celkem</span></div>
-  <div class="summary-value">${moneyStacked(dashboard.allTime)}</div>
-  <div><span class="badge dim">${dashboard.count} faktur</span></div>
-  <div class="summary-breakdown">
-    <div class="summary-line"><span>Zaplaceno</span><span class="mono">${moneyStacked(paid?.totals ?? [])}</span></div>
-    <div class="summary-line"><span>Nezaplaceno</span><span class="mono">${moneyStacked(totalsOf(dashboard.outstanding))}</span></div>
-    <div class="summary-line total"><span>Celkem fakturováno</span><span class="mono">${moneyStacked(dashboard.allTime)}</span></div>
+<section class="overview-grid">
+  <div class="panel summary-card">
+    <div class="summary-label">${KPI_ICON.total}<span>Celkem</span><span class="badge dim">${dashboard.count} faktur</span></div>
+    <div class="summary-value">${moneyStacked(dashboard.allTime)}</div>
+    <div class="summary-breakdown">${yearRows}</div>
   </div>
-</section>
 
-<section class="grid cols-2">
-  ${kpi({
-    label: 'Tento měsíc',
-    icon: KPI_ICON.month,
-    value: moneyStacked(currentMonth?.totals ?? []),
-    pill: currentMonth ? h(currentMonth.label) : h(ytdYear),
-    delta: monthDeltaBadge(monthlySeries),
-    series: monthlySeries,
-    color: '#60a5fa',
-    id: 'month',
-  })}
-  ${kpi({
-    label: 'Letos',
-    icon: KPI_ICON.ytd,
-    value: moneyStacked(dashboard.yearToDate),
-    pill: `rok ${h(ytdYear)}`,
-    series: monthlySeries,
-    color: '#60a5fa',
-    id: 'ytd',
-  })}
-  ${kpi({
-    label: 'Nezaplaceno',
-    icon: KPI_ICON.unpaid,
-    value: moneyStacked(totalsOf(dashboard.outstanding)),
-    pill: late.length > 0 ? `${late.length} po splatnosti` : `${dashboard.outstanding.length} čeká`,
-    pillClass: late.length > 0 ? 'bad' : 'info',
-    series: monthlySeries.slice(-6),
-    color: late.length > 0 ? '#f87171' : '#fbbf24',
-    id: 'unpaid',
-    small: true,
-  })}
-  ${kpi({
-    label: 'Zaplaceno',
-    icon: KPI_ICON.paid,
-    value: moneyStacked(paid?.totals ?? []),
-    pill: `${paidCount} zaplaceno`,
-    pillClass: 'good',
-    series: monthlySeries,
-    color: '#4ade80',
-    id: 'paid',
-    small: true,
-  })}
+  <div class="overview-kpis">
+    ${kpi({
+      label: 'Měsíc',
+      icon: KPI_ICON.month,
+      value: moneyStacked(currentMonth?.totals ?? []),
+      pill: currentMonth ? h(currentMonth.label) : h(ytdYear),
+      delta: monthDeltaBadge(monthlySeries),
+      series: monthlySeries,
+      color: '#60a5fa',
+      id: 'month',
+    })}
+    ${kpi({
+      label: 'Rok',
+      icon: KPI_ICON.ytd,
+      value: moneyStacked(dashboard.yearToDate),
+      pill: `rok ${h(ytdYear)}`,
+      series: monthlySeries,
+      color: '#60a5fa',
+      id: 'ytd',
+    })}
+    ${kpi({
+      label: 'Nezaplaceno',
+      icon: KPI_ICON.unpaid,
+      value: moneyStacked(totalsOf(dashboard.outstanding)),
+      pill: late.length > 0 ? `${late.length} po splatnosti` : `${dashboard.outstanding.length} čeká`,
+      pillClass: late.length > 0 ? 'bad' : 'info',
+      series: monthlySeries.slice(-6),
+      color: late.length > 0 ? '#f87171' : '#fbbf24',
+      id: 'unpaid',
+      small: true,
+    })}
+    ${kpi({
+      label: 'Zaplaceno',
+      icon: KPI_ICON.paid,
+      value: moneyStacked(paid?.totals ?? []),
+      pill: `${paidCount} zaplaceno`,
+      pillClass: 'good',
+      series: monthlySeries,
+      color: '#4ade80',
+      id: 'paid',
+      small: true,
+    })}
+  </div>
 </section>
 
 ${charts || '<section class="panel"><h2>Fakturováno po měsících</h2><div class="empty">Žádná data.</div></section>'}

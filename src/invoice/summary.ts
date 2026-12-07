@@ -84,6 +84,12 @@ export interface MonthBucket {
   totals: CurrencyTotal[];
 }
 
+export interface YearBucket {
+  year: string;
+  count: number;
+  totals: CurrencyTotal[];
+}
+
 export interface StatusBucket {
   status: string;
   count: number;
@@ -116,6 +122,7 @@ export interface Dashboard {
   currencies: string[];
   allTime: CurrencyTotal[];
   yearToDate: CurrencyTotal[];
+  byYear: YearBucket[];
   months: MonthBucket[];
   byStatus: StatusBucket[];
   topClients: ClientBucket[];
@@ -157,6 +164,8 @@ export function dashboard(root: string, opts: DashboardOptions = {}): Dashboard 
   }
 
   const monthMinor = new Map<string, Map<string, bigint>>();
+  const yearMinor = new Map<string, Map<string, bigint>>();
+  const yearCount = new Map<string, number>();
   const allTime = new Map<string, bigint>();
   const yearToDate = new Map<string, bigint>();
   const statusMinor = new Map<string, Map<string, bigint>>();
@@ -174,6 +183,11 @@ export function dashboard(root: string, opts: DashboardOptions = {}): Dashboard 
     if (record.status !== 'void') {
       add(allTime, record.currency, record.minor);
       if (record.issued.startsWith(`${ref.y}-`)) add(yearToDate, record.currency, record.minor);
+      const yearKey = record.issued.slice(0, 4);
+      if (/^\d{4}$/.test(yearKey)) {
+        yearCount.set(yearKey, (yearCount.get(yearKey) ?? 0) + 1);
+        add(nested(yearMinor, yearKey), record.currency, record.minor);
+      }
 
       const bucket = byMonthKey.get(monthKeyOf(record.issued));
       if (bucket) {
@@ -203,6 +217,14 @@ export function dashboard(root: string, opts: DashboardOptions = {}): Dashboard 
   for (const bucket of months) {
     bucket.totals = currencyTotals(monthMinor.get(bucket.month) ?? new Map());
   }
+
+  const byYear = [...yearCount.entries()]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([year, count]) => ({
+      year,
+      count,
+      totals: currencyTotals(yearMinor.get(year) ?? new Map()),
+    }));
 
   const byStatus = [...statusCount.entries()]
     .map(([status, count]) => ({
@@ -235,6 +257,7 @@ export function dashboard(root: string, opts: DashboardOptions = {}): Dashboard 
     currencies: [...currencies].sort(),
     allTime: currencyTotals(allTime),
     yearToDate: currencyTotals(yearToDate),
+    byYear,
     months,
     byStatus,
     topClients,
