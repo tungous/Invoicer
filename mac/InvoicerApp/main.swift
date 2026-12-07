@@ -143,11 +143,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: nodePath)
-        proc.arguments = [entry]
+        proc.arguments = ["--optimize-for-size", "--max-old-space-size=96", entry]
         proc.currentDirectoryURL = URL(fileURLWithPath: appDir)
 
         var env = ProcessInfo.processInfo.environment
         env["NODE_ENV"] = "production"
+        env["INVOICER_DESKTOP"] = "1"
         env["INVOICER_PORT"] = "0"
         let home = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Application Support/Invoicer")
         env["INVOICER_HOME"] = home
@@ -276,6 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             guard let self = self, let win = previewWin else { return }
             self.previewUrls.removeValue(forKey: ObjectIdentifier(win))
             self.previewWindows.removeAll { $0 === win }
+            win.contentView = nil
         }
         previewWeb.load(URLRequest(url: url))
     }

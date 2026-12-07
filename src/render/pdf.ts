@@ -8,8 +8,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { extname } from 'node:path';
-import { chromium, type Browser, type LaunchOptions } from 'playwright-core';
-import { PDFDocument } from 'pdf-lib';
+import type { Browser, LaunchOptions } from 'playwright-core';
 import type { LoadedProfile } from '../core/profile';
 import type { Invoice } from '../core/schema';
 import { metrics } from '../layout/metrics';
@@ -63,6 +62,7 @@ export function chromeArgs(env: NodeJS.ProcessEnv = process.env, uid = process.g
 }
 
 async function launchBrowser(opts: PdfOptions): Promise<Browser> {
+  const { chromium } = await import('playwright-core');
   const explicit = opts.chromePath ?? process.env.INVOICER_CHROME_PATH;
   const args = chromeArgs();
   const candidates: LaunchOptions[] = [];
@@ -106,7 +106,7 @@ function fontNamesOf(bytes: Uint8Array): string[] {
 let sharedBrowser: Promise<Browser> | null = null;
 let sharedKey = '';
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
-const BROWSER_IDLE_MS = 30_000;
+const BROWSER_IDLE_MS = process.env.INVOICER_DESKTOP === '1' ? 5_000 : 30_000;
 
 function scheduleBrowserClose(): void {
   if (idleTimer) clearTimeout(idleTimer);
@@ -165,6 +165,7 @@ export async function htmlToPdf(
       scale: 1,
     });
 
+    const { PDFDocument } = await import('pdf-lib');
     const bytes = new Uint8Array(buffer);
     const doc = await PDFDocument.load(bytes);
     const { width, height } = doc.getPage(0).getSize();
@@ -195,6 +196,7 @@ async function overlayOnIllustratorPdf(
   backgroundPdfPath: string,
   overlayPdfBytes: Uint8Array,
 ): Promise<PdfResult> {
+  const { PDFDocument } = await import('pdf-lib');
   const bgBytes = readFileSync(backgroundPdfPath);
   const bgDoc = await PDFDocument.load(bgBytes);
   const overlayDoc = await PDFDocument.load(overlayPdfBytes);
