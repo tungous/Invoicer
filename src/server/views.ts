@@ -49,7 +49,7 @@ function moneyCells(totals: readonly CurrencyTotal[]): string {
   if (totals.length === 0) return '<span class="dim">—</span>';
   return totals
     .map((t) => `<span class="amount">${h(t.display)}</span>`)
-    .join('<span class="dim"> · </span>');
+    .join('<span class="dim">, </span>');
 }
 
 /** One currency per line: a card that holds two currencies must not wrap. */
@@ -88,8 +88,34 @@ const STATUS_CS: Record<string, string> = {
 
 function badge(status: string): string {
   const cls = BADGE[status] ?? 'dim';
-  const dot = status === 'paid' ? '<span class="badge-dot" aria-hidden="true"></span>' : '';
-  return `<span class="badge ${cls}">${dot}${h(STATUS_CS[status] ?? status)}</span>`;
+  return `<span class="badge ${cls}">${h(STATUS_CS[status] ?? status)}</span>`;
+}
+
+function shadcnSelect(opts: {
+  id: string;
+  name: string;
+  value: string;
+  options: readonly (readonly [string, string])[];
+  inline?: boolean;
+}): string {
+  const selected = opts.options.find(([val]) => val === opts.value) ?? opts.options[0];
+  const label = selected ? selected[1] : opts.value;
+  const items = opts.options
+    .map(
+      ([val, text]) =>
+        `<button type="button" class="ui-select-item" role="option" data-value="${h(val)}" aria-selected="${val === opts.value ? 'true' : 'false'}">` +
+        `<svg class="ui-select-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>` +
+        `<span>${h(text)}</span></button>`,
+    )
+    .join('');
+  return `<div class="ui-select${opts.inline ? ' ui-select-inline' : ''}" data-select>
+  <input type="hidden" id="${h(opts.id)}" name="${h(opts.name)}" value="${h(opts.value)}">
+  <button type="button" class="ui-select-trigger" aria-haspopup="listbox" aria-expanded="false">
+    <span class="ui-select-value">${h(label)}</span>
+    <svg class="ui-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
+  <div class="ui-select-content" role="listbox">${items}</div>
+</div>`;
 }
 
 export const STYLE = `
@@ -143,41 +169,67 @@ a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
 
 .shell { display: flex; min-height: 100vh; }
-aside.rail {
-  width: 58px;
+aside.sidebar {
+  width: 228px;
   flex-shrink: 0;
-  background: #0e0e10;
+  background: #09090b;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 14px 0;
+  padding: 12px;
   position: sticky;
   top: 0;
   height: 100vh;
+  transition: width 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 40;
 }
-.rail-brand {
-  width: 36px; height: 36px; border-radius: 10px;
+.sidebar-header {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 8px 14px; margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none; color: var(--fg);
+  overflow: hidden; white-space: nowrap;
+}
+.sidebar-header:hover { text-decoration: none; color: #ffffff; }
+.sidebar-logo-wrap {
+  width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  background: #18181b; border: 1px solid var(--line-strong);
-  box-shadow: var(--bevel); margin-bottom: 18px;
+  background: #18181b; border: 1px solid var(--line);
 }
-.rail-brand .nav-logo { height: 18px; width: 18px; object-fit: contain; filter: invert(1); }
-.rail-nav { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; width: 100%; }
-.rail-link {
-  width: 36px; height: 36px; border-radius: 9px;
-  display: flex; align-items: center; justify-content: center;
-  color: var(--faint); border: 1px solid transparent;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+.sidebar-logo-wrap .nav-logo { height: 16px; width: 16px; object-fit: contain; filter: invert(1); }
+.sidebar-brand-text { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.sidebar-group-label {
+  font-size: 11px; font-weight: 500; color: var(--faint);
+  padding: 6px 8px 4px; white-space: nowrap; overflow: hidden;
 }
-.rail-link:hover { color: var(--fg); background: rgba(255, 255, 255, 0.05); text-decoration: none; }
-.rail-link.active {
-  color: var(--fg);
-  background: #222226;
-  border-color: rgba(255, 255, 255, 0.11);
-  box-shadow: var(--bevel), 0 1px 2px rgba(0, 0, 0, 0.45);
+.sidebar-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.sidebar-link {
+  display: flex; align-items: center; gap: 10px;
+  height: 34px; padding: 0 9px; border-radius: 6px;
+  color: var(--dim); font-size: 13.5px; font-weight: 500;
+  white-space: nowrap; overflow: hidden;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
-.rail-footer { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.sidebar-link svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--faint); transition: color 0.12s ease; }
+.sidebar-link:hover { color: var(--fg); background: #18181b; text-decoration: none; }
+.sidebar-link:hover svg { color: var(--fg); }
+.sidebar-link.active { color: #fafafa; background: #27272a; }
+.sidebar-link.active svg { color: #fafafa; }
+.sidebar-footer { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.sidebar-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1150; }
+.sidebar-trigger {
+  width: 32px; height: 32px; border-radius: 6px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid transparent; color: var(--dim); cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.sidebar-trigger:hover { background: #18181b; border-color: var(--line); color: var(--fg); }
+body[data-sidebar="collapsed"] aside.sidebar { width: 56px; padding: 12px 10px; }
+body[data-sidebar="collapsed"] .sidebar-brand-text,
+body[data-sidebar="collapsed"] .sidebar-group-label,
+body[data-sidebar="collapsed"] .sidebar-link span { display: none; }
+body[data-sidebar="collapsed"] .sidebar-header { justify-content: center; padding: 6px 0 14px; }
+body[data-sidebar="collapsed"] .sidebar-link { justify-content: center; padding: 0; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 header.topbar {
@@ -189,23 +241,36 @@ header.topbar {
   padding: 0 28px;
   gap: 12px;
 }
+.topbar-left { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.topbar-sep { width: 1px; height: 16px; background: var(--line); }
 .topbar-title {
-  display: inline-flex; align-items: center; gap: 9px;
+  display: inline-flex; align-items: center; gap: 8px;
   font-size: 13.5px; font-weight: 500; color: var(--dim);
 }
 .topbar-title strong { color: var(--fg); font-weight: 600; }
-.topbar-logo { display: none; height: 18px; width: 18px; object-fit: contain; filter: invert(1); }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
-.mobile-nav { display: none; }
 .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .payment-flex { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .delete-form { margin-left: auto; display: inline-flex; }
+.detail-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.detail-header h1 { margin: 0; }
 
 @media (max-width: 760px) {
   body { font-size: 13px; }
-  aside.rail { display: none; }
-  header.topbar { padding: 10px 14px; height: auto; flex-wrap: wrap; }
-  .topbar-logo { display: inline-block; }
+  aside.sidebar {
+    position: fixed; inset: 0 auto 0 0; z-index: 1200;
+    width: 240px !important; padding: 14px !important;
+    transform: translateX(-100%);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  body[data-sidebar-mobile="open"] aside.sidebar { transform: translateX(0); }
+  body[data-sidebar-mobile="open"] .sidebar-backdrop { display: block; }
+  body[data-sidebar="collapsed"] .sidebar-brand-text,
+  body[data-sidebar="collapsed"] .sidebar-group-label,
+  body[data-sidebar="collapsed"] .sidebar-link span { display: inline; }
+  body[data-sidebar="collapsed"] .sidebar-header { justify-content: flex-start; padding: 6px 8px 14px; }
+  body[data-sidebar="collapsed"] .sidebar-link { justify-content: flex-start; padding: 0 9px; }
+  header.topbar { padding: 10px 14px; height: 50px; }
   .wrap { padding: 14px 12px 56px; }
   .panel { padding: 13px 13px; border-radius: 10px; }
   h1 { font-size: 19px; }
@@ -217,12 +282,6 @@ header.topbar {
   .kpi .value.small { font-size: 17px; }
   th, td { font-size: 12px; padding: 8px 10px 8px 0; }
   .badge { font-size: 11px; padding: 1px 7px; }
-  .mobile-nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; width: 100%; padding-top: 6px; }
-  .mobile-nav a {
-    padding: 4px 10px; border-radius: 9999px; font-size: 12px; font-weight: 500; color: var(--dim);
-    min-height: 32px; display: inline-flex; align-items: center;
-  }
-  .mobile-nav a.active { color: var(--fg); background: #242428; border: 1px solid var(--line); }
   .payment-flex { flex-direction: column; align-items: stretch; }
   .payment-flex .qr-card { align-self: center; }
   .delete-form { margin-left: 0; }
@@ -230,7 +289,7 @@ header.topbar {
   .button, .seg-item { font-size: 12px; padding: 5px 10px; min-height: 34px; }
   form label { font-size: 11px; }
   form .hint { font-size: 11.5px; }
-  form input, form select, form textarea, .status-form select { font-size: 16px; }
+  form input, form textarea { font-size: 16px; }
   footer { font-size: 11px; margin-top: 28px; }
   .datepicker-popup { max-width: calc(100vw - 28px); }
   form table.items thead { display: none; }
@@ -309,8 +368,42 @@ th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid rgba(255, 255, 255,
 th { color: var(--faint); font-weight: 500; font-size: 12px; }
 tr:last-child td { border-bottom: 0; }
 td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-tbody tr { transition: background-color 0.12s ease; }
-tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
+.data-table tbody tr { transition: background-color 0.12s ease; }
+.data-table tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
+
+.ui-select { position: relative; width: 100%; }
+.ui-select-inline { width: auto; min-width: 148px; }
+.ui-select-trigger {
+  width: 100%; height: 36px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--bg); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 0 10px;
+  font: inherit; font-size: 13.5px; cursor: pointer; text-align: left;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.ui-select-trigger:hover { border-color: var(--line-strong); }
+.ui-select[data-open="true"] .ui-select-trigger {
+  border-color: var(--line-strong); box-shadow: 0 0 0 2px rgba(212, 212, 216, 0.14);
+}
+.ui-select-chevron { color: var(--faint); flex-shrink: 0; transition: transform 0.14s ease; }
+.ui-select[data-open="true"] .ui-select-chevron { transform: rotate(180deg); }
+.ui-select-content {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; min-width: 100%; z-index: 1050;
+  background: #09090b; border: 1px solid var(--line); border-radius: 8px; padding: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+  display: none; flex-direction: column; gap: 2px;
+}
+.ui-select[data-open="true"] .ui-select-content { display: flex; }
+.ui-select-item {
+  width: 100%; display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px; border-radius: 5px; border: 0; background: transparent;
+  color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; text-align: left;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+.ui-select-item:hover { background: #18181b; color: var(--fg); }
+.ui-select-item[aria-selected="true"] { color: #fafafa; background: #27272a; font-weight: 500; }
+.ui-select-check { opacity: 0; flex-shrink: 0; color: #fafafa; }
+.ui-select-item[aria-selected="true"] .ui-select-check { opacity: 1; }
 
 .badge {
   display: inline-flex; align-items: center; gap: 6px;
@@ -650,30 +743,21 @@ export function layout(opts: LayoutOptions): string {
     { href: '/', label: 'Přehled', key: 'overview' },
     { href: '/invoices', label: 'Faktury', key: 'invoices' },
     { href: '/clients', label: 'Klienti', key: 'clients' },
-    ...(opts.writable === true ? [{ href: '/invoices/new', label: 'Nová', key: 'new' }] : []),
+    ...(opts.writable === true ? [{ href: '/invoices/new', label: 'Nová faktura', key: 'new' }] : []),
   ];
   const activeLabel = navItems.find((i) => i.key === opts.active)?.label ?? 'Přehled';
 
-  const railLinks = navItems
+  const sidebarLinks = navItems
     .map(
       (item) =>
-        `<a href="${item.href}" class="rail-link${item.key === opts.active ? ' active' : ''}" title="${item.label}" aria-label="${item.label}">${RAIL_ICON[item.key] ?? ''}<span class="sr-only">${item.label}</span></a>`,
+        `<a href="${item.href}" class="sidebar-link${item.key === opts.active ? ' active' : ''}" title="${item.label}">${RAIL_ICON[item.key] ?? ''}<span>${item.label}</span></a>`,
     )
     .join('');
 
-  const mobileLinks = navItems
-    .map(
-      (item) =>
-        `<a href="${item.href}"${item.key === opts.active ? ' class="active"' : ''}>${item.label}</a>`,
-    )
-    .join('');
-
-  const logoutRail =
+  const logoutSidebar =
     opts.authenticated === true
-      ? `<a href="/logout" class="rail-link" title="Odhlásit se" aria-label="Odhlásit">${RAIL_ICON.logout}<span class="sr-only">Odhlásit</span></a>`
+      ? `<a href="/logout" class="sidebar-link" title="Odhlásit se">${RAIL_ICON.logout}<span>Odhlásit</span></a>`
       : '';
-  const logoutMobile =
-    opts.authenticated === true ? `<a href="/logout" class="dim">Odhlásit</a>` : '';
 
   return `<!doctype html>
 <html lang="cs">
@@ -686,26 +770,38 @@ export function layout(opts: LayoutOptions): string {
 <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
+<script>
+try { if (localStorage.getItem('invoicer_sidebar') === 'collapsed') document.body.setAttribute('data-sidebar', 'collapsed'); } catch(e) {}
+</script>
 <div class="shell">
-  <aside class="rail" aria-label="Navigace">
-    <a href="/" class="rail-brand" title="${APP_NAME}">
-      <img src="/assets/logo.png" class="nav-logo" alt="${APP_NAME}" width="18" height="18" onerror="this.style.display='none'">
+  <div class="sidebar-backdrop" data-sidebar-close></div>
+  <aside class="sidebar" id="app-sidebar" aria-label="Navigace">
+    <a href="/" class="sidebar-header">
+      <span class="sidebar-logo-wrap">
+        <img src="/assets/logo.png" class="nav-logo" alt="${APP_NAME}" width="16" height="16" onerror="this.style.display='none'">
+      </span>
+      <span class="sidebar-brand-text">${APP_NAME}</span>
     </a>
-    <nav class="rail-nav">${railLinks}</nav>
-    <div class="rail-footer">${logoutRail}</div>
+    <div class="sidebar-group-label">Navigace</div>
+    <nav class="sidebar-nav">${sidebarLinks}</nav>
+    ${logoutSidebar ? `<div class="sidebar-footer">${logoutSidebar}</div>` : ''}
   </aside>
   <div class="main">
     <header class="topbar">
-      <div class="topbar-title">
-        <img src="/assets/logo.png" class="topbar-logo" alt="" width="18" height="18" onerror="this.style.display='none'">
-        <strong>${APP_NAME}</strong>
-        <span class="faint">/</span>
-        <span>${h(activeLabel)}</span>
+      <div class="topbar-left">
+        <button type="button" class="sidebar-trigger" data-sidebar-toggle aria-label="Přepnout postranní panel" title="Přepnout postranní panel">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+        </button>
+        <span class="topbar-sep" aria-hidden="true"></span>
+        <div class="topbar-title">
+          <strong>${APP_NAME}</strong>
+          <span class="faint">/</span>
+          <span>${h(activeLabel)}</span>
+        </div>
       </div>
       <div class="topbar-actions">
         ${opts.writable === true && opts.active !== 'new' ? '<a href="/invoices/new" class="button btn-primary">+ Nová faktura</a>' : ''}
       </div>
-      <nav class="mobile-nav">${mobileLinks}${logoutMobile}</nav>
     </header>
     <div class="wrap">
       ${opts.body}
@@ -814,8 +910,80 @@ export function layout(opts: LayoutOptions): string {
       document.querySelectorAll('.alert-backdrop[data-open="true"]').forEach(function(dlg) {
         dlg.removeAttribute('data-open');
       });
+      document.querySelectorAll('[data-select][data-open="true"]').forEach(function(sel) {
+        sel.removeAttribute('data-open');
+        var trig = sel.querySelector('.ui-select-trigger');
+        if (trig) trig.setAttribute('aria-expanded', 'false');
+      });
+      document.body.removeAttribute('data-sidebar-mobile');
     }
   });
+
+  document.querySelectorAll('[data-sidebar-toggle]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      if (window.innerWidth <= 760) {
+        var open = document.body.getAttribute('data-sidebar-mobile') === 'open';
+        if (open) document.body.removeAttribute('data-sidebar-mobile');
+        else document.body.setAttribute('data-sidebar-mobile', 'open');
+      } else {
+        var collapsed = document.body.getAttribute('data-sidebar') === 'collapsed';
+        if (collapsed) {
+          document.body.removeAttribute('data-sidebar');
+          try { localStorage.setItem('invoicer_sidebar', 'expanded'); } catch(e) {}
+        } else {
+          document.body.setAttribute('data-sidebar', 'collapsed');
+          try { localStorage.setItem('invoicer_sidebar', 'collapsed'); } catch(e) {}
+        }
+      }
+    });
+  });
+  document.querySelectorAll('[data-sidebar-close]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      document.body.removeAttribute('data-sidebar-mobile');
+    });
+  });
+
+  function closeAllSelects(except) {
+    document.querySelectorAll('[data-select][data-open="true"]').forEach(function(sel) {
+      if (sel === except) return;
+      sel.removeAttribute('data-open');
+      var trig = sel.querySelector('.ui-select-trigger');
+      if (trig) trig.setAttribute('aria-expanded', 'false');
+    });
+  }
+  document.querySelectorAll('[data-select]').forEach(function(sel) {
+    var input = sel.querySelector('input[type="hidden"]');
+    var trigger = sel.querySelector('.ui-select-trigger');
+    var valueEl = sel.querySelector('.ui-select-value');
+    var items = sel.querySelectorAll('.ui-select-item');
+    if (!input || !trigger || !valueEl) return;
+    trigger.addEventListener('click', function(e) {
+      e.stopPropagation();
+      var isOpen = sel.getAttribute('data-open') === 'true';
+      closeAllSelects(sel);
+      if (isOpen) {
+        sel.removeAttribute('data-open');
+        trigger.setAttribute('aria-expanded', 'false');
+      } else {
+        sel.setAttribute('data-open', 'true');
+        trigger.setAttribute('aria-expanded', 'true');
+      }
+    });
+    items.forEach(function(item) {
+      item.addEventListener('click', function() {
+        var val = item.getAttribute('data-value') || '';
+        input.value = val;
+        var span = item.querySelector('span');
+        valueEl.textContent = span ? span.textContent : val;
+        items.forEach(function(other) {
+          other.setAttribute('aria-selected', other === item ? 'true' : 'false');
+        });
+        sel.removeAttribute('data-open');
+        trigger.setAttribute('aria-expanded', 'false');
+      });
+    });
+  });
+  document.addEventListener('click', function() { closeAllSelects(null); });
 })();
 </script>
 </body>
@@ -852,7 +1020,7 @@ function chartPanel(dashboard: Dashboard, currency: string, _mark: string): stri
     .map((line) => line.replace(/(\S.*)$/, '<b>$1</b>'))
     .join('\n');
   return `<section class="panel">
-  <h2>Fakturováno po měsících · ${h(currency)}</h2>
+  <h2>Fakturováno po měsících (${h(currency)})</h2>
   <div class="dim">${billed} z ${bars.length} měsíců s fakturami</div>
   ${svg}
   <details>
@@ -986,7 +1154,7 @@ export function dashboardPage(view: DashboardView): string {
 
   const body = `
 <h1>Přehled</h1>
-<p class="sub">${empty ? 'Zatím žádné faktury.' : `${dashboard.count} faktur v evidenci · stav k ${h(formatDate(dashboard.asOf, 'cs'))}`}</p>
+<p class="sub">${empty ? 'Zatím žádné faktury.' : `${dashboard.count} faktur v evidenci, stav k ${h(formatDate(dashboard.asOf, 'cs'))}`}</p>
 
 <section class="grid cols-2">
   ${kpi({
@@ -1022,7 +1190,7 @@ export function dashboardPage(view: DashboardView): string {
     label: 'Zaplaceno',
     icon: KPI_ICON.paid,
     value: moneyStacked(paid?.totals ?? []),
-    pill: `<span class="badge-dot" aria-hidden="true"></span>${paidCount} zaplaceno`,
+    pill: `${paidCount} zaplaceno`,
     pillClass: 'good',
     series: monthlySeries,
     color: '#4ade80',
@@ -1050,7 +1218,7 @@ ${charts || '<section class="panel"><h2>Fakturováno po měsících</h2><div cla
   <h2>Nezaplaceno</h2>
   ${
     outstandingRows
-      ? `<div class="table-wrap"><table><thead><tr><th>Faktura</th><th>Odběratel</th><th>Splatnost</th><th class="num">Částka</th><th class="num">Po splatnosti</th></tr></thead>
+      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Faktura</th><th>Odběratel</th><th>Splatnost</th><th class="num">Částka</th><th class="num">Po splatnosti</th></tr></thead>
          <tbody>${outstandingRows}</tbody></table></div>`
       : '<div class="empty">Nic nevisí.</div>'
   }
@@ -1060,7 +1228,7 @@ ${charts || '<section class="panel"><h2>Fakturováno po měsících</h2><div cla
   <h2>Poslední faktury</h2>
   ${
     recentRows
-      ? `<div class="table-wrap"><table><thead><tr><th>Faktura</th><th>Vystaveno</th><th>Odběratel</th><th class="num">Částka</th><th class="num">Stav</th></tr></thead>
+      ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Faktura</th><th>Vystaveno</th><th>Odběratel</th><th class="num">Částka</th><th class="num">Stav</th></tr></thead>
          <tbody>${recentRows}</tbody></table></div>`
       : '<div class="empty">Zatím nic.</div>'
   }
@@ -1133,7 +1301,7 @@ export function listPage(view: ListView): string {
 <section class="panel">
 ${
   rows
-    ? `<div class="table-wrap"><table id="invoices-table"><thead><tr><th>Číslo</th><th>Vystaveno</th><th>Splatnost</th><th>Odběratel</th><th class="num">Částka</th><th class="num">Stav</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    ? `<div class="table-wrap"><table id="invoices-table" class="data-table"><thead><tr><th>Číslo</th><th>Vystaveno</th><th>Splatnost</th><th>Odběratel</th><th class="num">Částka</th><th class="num">Stav</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : '<div class="empty">Žádné faktury.</div>'
 }
 </section>
@@ -1197,7 +1365,7 @@ export function clientsPage(view: ClientsView): string {
   const body = `
 <h1>Klienti</h1>
 <p class="sub">${view.clients.length} odběratelů z uložených faktur${
-    view.writable === true ? ' · „Zopakovat“ předvyplní položky z poslední faktury' : ''
+    view.writable === true ? ' — „Zopakovat“ předvyplní položky z poslední faktury' : ''
   }</p>
 <div class="data-table-toolbar">
   <span></span>
@@ -1206,7 +1374,7 @@ export function clientsPage(view: ClientsView): string {
 <section class="panel">
 ${
   rows
-    ? `<div class="table-wrap"><table id="clients-table"><thead><tr><th>Odběratel</th><th>Adresa</th><th class="num">Faktur</th><th>Poslední</th><th class="num">Částka</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    ? `<div class="table-wrap"><table id="clients-table" class="data-table"><thead><tr><th>Odběratel</th><th>Adresa</th><th class="num">Faktur</th><th>Poslední</th><th class="num">Částka</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
     : '<div class="empty">Zatím žádní odběratelé. Vzniknou první fakturou.</div>'
 }
 </section>
@@ -1275,8 +1443,11 @@ export function detailPage(view: DetailView): string {
     .join('');
 
   const body = `
-<h1>Faktura ${h(view.number)}</h1>
-<p class="sub">${h(view.client)} · ${badge(view.status)} · celkem <span class="amount">${h(view.total)}</span></p>
+<div class="detail-header">
+  <h1>Faktura ${h(view.number)}</h1>
+  ${badge(view.status)}
+</div>
+<p class="sub">${h(view.client)} — celkem <span class="amount">${h(view.total)}</span></p>
 
 ${
   view.drifted
@@ -1298,14 +1469,20 @@ ${
   ${
     view.writable
       ? `<form method="post" action="/invoices/${h(view.number)}/status" class="status-form">
-          <label for="status-select">stav:</label>
-          <select id="status-select" name="status">
-            <option value="draft"${view.status === 'draft' ? ' selected' : ''}>návrh</option>
-            <option value="sent"${view.status === 'sent' ? ' selected' : ''}>vystaveno</option>
-            <option value="paid"${view.status === 'paid' ? ' selected' : ''}>zaplaceno</option>
-            <option value="overdue"${view.status === 'overdue' ? ' selected' : ''}>po splatnosti</option>
-            <option value="void"${view.status === 'void' ? ' selected' : ''}>stornováno</option>
-          </select>
+          <label for="status-select">Stav</label>
+          ${shadcnSelect({
+            id: 'status-select',
+            name: 'status',
+            value: view.status,
+            inline: true,
+            options: [
+              ['draft', 'návrh'],
+              ['sent', 'vystaveno'],
+              ['paid', 'zaplaceno'],
+              ['overdue', 'po splatnosti'],
+              ['void', 'stornováno'],
+            ],
+          })}
           <button class="button" type="submit">Změnit stav</button>
         </form>
         <div class="delete-form">
@@ -1548,17 +1725,19 @@ ${problems}
       <div class="field date-field"><label for="duzp">DUZP</label>
         <input type="text" id="duzp" name="duzp" value="${toDisplayDate(v('duzp'))}" placeholder="DD/MM/RRRR" autocomplete="off" class="date-input"></div>
       <div class="field"><label for="currency">Měna</label>
-        <select id="currency" name="currency">${choices('currency', CURRENCY_CHOICES)}</select></div>
+        ${shadcnSelect({ id: 'currency', name: 'currency', value: view.values['currency'] ?? 'CZK', options: CURRENCY_CHOICES })}</div>
       <div class="field"><label for="lang">Jazyk</label>
-        <select id="lang" name="lang">${choices('lang', LANG_CHOICES)}</select></div>
+        ${shadcnSelect({ id: 'lang', name: 'lang', value: view.values['lang'] ?? 'cs', options: LANG_CHOICES })}</div>
       ${
         editing
           ? ''
           : `<div class="field"><label for="status">Stav</label>
-        <select id="status" name="status">${choices(
-          'status',
-          CREATABLE_STATUSES.map((status) => [status, STATUS_CS[status] ?? status] as const),
-        )}</select></div>`
+        ${shadcnSelect({
+          id: 'status',
+          name: 'status',
+          value: view.values['status'] ?? 'draft',
+          options: CREATABLE_STATUSES.map((status) => [status, STATUS_CS[status] ?? status] as const),
+        })}</div>`
       }
     </div>
     <p class="hint">Splatnost a DUZP klidně nechte prázdné: doplní se z profilu — splatnost ${view.dueDays} dní po vystavení, DUZP stejné jako vystavení.${
