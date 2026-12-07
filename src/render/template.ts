@@ -74,6 +74,69 @@ export function resolveTemplatePath(templateFile: string, profile: LoadedProfile
   return resolved;
 }
 
+const ASSET_MIME: Record<string, { mime: string; format?: string }> = {
+  '.svg': { mime: 'image/svg+xml' },
+  '.png': { mime: 'image/png' },
+  '.jpg': { mime: 'image/jpeg' },
+  '.jpeg': { mime: 'image/jpeg' },
+  '.webp': { mime: 'image/webp' },
+  '.woff2': { mime: 'font/woff2', format: 'woff2' },
+  '.woff': { mime: 'font/woff', format: 'woff' },
+  '.ttf': { mime: 'font/ttf', format: 'truetype' },
+  '.otf': { mime: 'font/otf', format: 'opentype' },
+};
+
+export function customFontCss(profile: LoadedProfile): { css: string; family: string | null } {
+  const fontFile = profile.print.template_font_file;
+  if (!fontFile) return { css: '', family: null };
+  const resolved = resolveTemplatePath(fontFile, profile);
+  if (!existsSync(resolved)) return { css: '', family: null };
+  const ext = extname(resolved).toLowerCase();
+  const info = ASSET_MIME[ext];
+  if (!info || !info.format) return { css: '', family: null };
+  const b64 = readFileSync(resolved).toString('base64');
+  const css = `@font-face {
+  font-family: 'InvoicerCustomFont';
+  src: url('data:${info.mime};base64,${b64}') format('${info.format}');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}`;
+  return { css, family: "'InvoicerCustomFont'" };
+}
+
+export function inlineTemplateAssets(html: string, profile: LoadedProfile): string {
+  const toDataUri = (ref: string): string | null => {
+    const clean = ref.split('?')[0]?.split('#')[0]?.trim() ?? '';
+    if (!clean || clean.startsWith('data:') || clean.startsWith('http://') || clean.startsWith('https://')) {
+      return null;
+    }
+    const ext = extname(clean).toLowerCase();
+    const info = ASSET_MIME[ext];
+    if (!info) return null;
+    try {
+      const resolved = resolveTemplatePath(clean, profile);
+      if (!existsSync(resolved)) return null;
+      const b64 = readFileSync(resolved).toString('base64');
+      return `data:${info.mime};base64,${b64}`;
+    } catch {
+      return null;
+    }
+  };
+
+  let out = html.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/g, (full, q: string, ref: string) => {
+    const dataUri = toDataUri(ref);
+    return dataUri ? `url(${q}${dataUri}${q})` : full;
+  });
+
+  out = out.replace(/\bsrc=(['"])([^'"]+)\1/g, (full, q: string, ref: string) => {
+    const dataUri = toDataUri(ref);
+    return dataUri ? `src=${q}${dataUri}${q}` : full;
+  });
+
+  return out;
+}
+
 export function buildTemplateContext(invoice: Invoice, profile: LoadedProfile): InvoiceTemplateContext {
   const labels = labelsFor(invoice.lang);
   const decimals = profile.defaults.decimals;
@@ -168,6 +231,268 @@ export interface ModernHtmlOptions {
   backgroundDataUri?: string;
   offsetMm?: { top: number; right: number; bottom: number; left: number };
   hideHeader?: boolean;
+  fontCss?: string;
+  fontFamily?: string | null;
+}
+
+export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedProfile): string {
+  const cs = ctx.lang === 'cs';
+  const font = customFontCss(profile);
+  const family = font.family
+    ? `${font.family}, 'Helvetica Neue', Helvetica, Arial, sans-serif`
+    : `'Helvetica Neue', Helvetica, Arial, sans-serif`;
+
+  let footerLogoUri = ctx.logoDataUri;
+  if (profile.print.template_logo_file) {
+    try {
+      footerLogoUri = loadBackgroundDataUri(resolveTemplatePath(profile.print.template_logo_file, profile));
+    } catch {
+      // keep fallback logo
+    }
+  }
+
+  const itemRows = ctx.items
+    .map((it) => {
+      const sub =
+        it.qty && it.qty !== '1'
+          ? `<div class="item-sub">${escapeHtml(it.qty)}${it.unit ? ` ${escapeHtml(it.unit)}` : ''} × ${escapeHtml(it.unitPrice)}</div>`
+          : '';
+      return `<div class="item-row">
+        <div class="item-desc">
+          <div>${escapeHtml(it.description)}${it.detail ? ` — ${escapeHtml(it.detail)}` : ''}</div>
+          ${sub}
+        </div>
+        <div class="item-price">${escapeHtml(it.total)}</div>
+      </div>`;
+    })
+    .join('');
+
+  return `<!doctype html>
+<html lang="${ctx.lang}">
+<head>
+<meta charset="utf-8">
+<title>${escapeHtml(ctx.typeLabel)} ${escapeHtml(ctx.number)}</title>
+<style>
+  @page { size: A4; margin: 14mm 15mm 12mm 15mm; }
+  ${font.css}
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #ffffff;
+    color: #111111;
+    font: 9.5pt/1.42 ${family};
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .sheet {
+    min-height: 271mm;
+    display: flex;
+    flex-direction: column;
+  }
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 12mm;
+  }
+  .title {
+    font-size: 38pt;
+    font-weight: 400;
+    letter-spacing: -0.03em;
+    line-height: 0.95;
+    margin: 0;
+  }
+  .head-right { text-align: right; }
+  .head-date {
+    font-size: 18pt;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+  .head-num {
+    font-size: 9pt;
+    color: #222222;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14mm;
+    margin-bottom: 10mm;
+  }
+  .sec-title {
+    font-size: 12pt;
+    font-weight: 400;
+    margin: 0 0 3.5mm 0;
+    color: #111111;
+  }
+  .kv {
+    display: grid;
+    grid-template-columns: 31mm 1fr;
+    column-gap: 4mm;
+    row-gap: 1.2mm;
+    font-size: 9pt;
+    line-height: 1.38;
+  }
+  .kv-k { color: #222222; }
+  .kv-v { color: #111111; font-variant-numeric: tabular-nums; }
+  .work-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-top: 4mm;
+    margin-bottom: 3mm;
+  }
+  .work-title {
+    font-size: 30pt;
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    line-height: 1;
+    margin: 0;
+  }
+  .work-price {
+    font-size: 16pt;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+  }
+  .rule {
+    border-top: 0.75pt solid #111111;
+  }
+  .items-list {
+    padding: 3mm 0;
+  }
+  .item-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10mm;
+    padding: 1.6mm 0;
+    font-size: 9.5pt;
+  }
+  .item-sub { font-size: 8pt; color: #555555; margin-top: 0.5mm; }
+  .item-price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .after-rule {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-top: 3mm;
+    page-break-inside: avoid;
+  }
+  .qr {
+    width: 30mm;
+    height: 30mm;
+    margin-top: 4mm;
+    display: block;
+  }
+  .total-col { text-align: right; }
+  .total-val {
+    font-size: 14.5pt;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .vat-note {
+    font-size: 9pt;
+    color: #222222;
+    margin-top: 1mm;
+  }
+  .notes {
+    margin-top: 5mm;
+    font-size: 8.5pt;
+    color: #555555;
+  }
+  .notes p { margin: 1mm 0; }
+  .footer-logo {
+    margin-top: auto;
+    padding-top: 8mm;
+    text-align: center;
+  }
+  .footer-logo img {
+    max-width: 100%;
+    max-height: 46mm;
+    object-fit: contain;
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="head">
+    <h1 class="title">${escapeHtml(ctx.typeLabel)}</h1>
+    <div class="head-right">
+      <div class="head-date">[${escapeHtml(ctx.issued)}]</div>
+      <div class="head-num">${cs ? 'Číslo faktury' : 'Invoice No.'}: ${escapeHtml(ctx.number)}</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div>
+      <h2 class="sec-title">${cs ? 'Dodavatel' : 'Supplier'}</h2>
+      <div class="kv">
+        <div class="kv-k">${cs ? 'Jméno' : 'Name'}</div>
+        <div class="kv-v">${escapeHtml(ctx.issuer.legalName)}</div>
+        ${ctx.issuer.ico ? `<div class="kv-k">IČO</div><div class="kv-v">${escapeHtml(ctx.issuer.ico)}</div>` : ''}
+        <div class="kv-k">${cs ? 'Adresa' : 'Address'}</div>
+        <div class="kv-v">${ctx.issuer.address.map((l) => escapeHtml(l)).join('<br>')}</div>
+      </div>
+    </div>
+    <div>
+      <h2 class="sec-title">${cs ? 'Odběratel' : 'Client'}</h2>
+      <div class="kv">
+        <div class="kv-k">${cs ? 'Jméno' : 'Name'}</div>
+        <div class="kv-v">${escapeHtml(ctx.client.name)}</div>
+        ${ctx.client.ico ? `<div class="kv-k">IČO</div><div class="kv-v">${escapeHtml(ctx.client.ico)}</div>` : ''}
+        <div class="kv-k">${cs ? 'Adresa' : 'Address'}</div>
+        <div class="kv-v">${ctx.client.address.map((l) => escapeHtml(l)).join('<br>')}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div>
+      <h2 class="sec-title">${cs ? 'Bankovní údaje' : 'Bank Details'}</h2>
+      <div class="kv">
+        <div class="kv-k">${cs ? 'Číslo účtu' : 'Account'}</div>
+        <div class="kv-v">${escapeHtml(ctx.payment.account || ctx.payment.iban)}</div>
+        <div class="kv-k">${cs ? 'Způsob platby' : 'Method'}</div>
+        <div class="kv-v">${cs ? 'Převodem' : 'Bank transfer'}</div>
+        <div class="kv-k">${cs ? 'Variabilní symbol' : 'Variable Symbol'}</div>
+        <div class="kv-v">${escapeHtml(ctx.variableSymbol)}</div>
+      </div>
+    </div>
+    <div>
+      <h2 class="sec-title">${cs ? 'Data' : 'Dates'}</h2>
+      <div class="kv">
+        <div class="kv-k">${cs ? 'Datum vystavení' : 'Issued'}</div>
+        <div class="kv-v">${escapeHtml(ctx.issued)}</div>
+        <div class="kv-k">${cs ? 'Datum splatnosti' : 'Due Date'}</div>
+        <div class="kv-v">${escapeHtml(ctx.due)}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="work-head">
+    <h2 class="work-title">${cs ? 'Popis práce' : 'Work Description'}</h2>
+    <div class="work-price">[${cs ? 'Cena' : 'Price'}]</div>
+  </div>
+  <div class="rule"></div>
+  <div class="items-list">${itemRows}</div>
+  <div class="rule"></div>
+
+  <div class="after-rule">
+    <div>${ctx.qrDataUri ? `<img class="qr" src="${ctx.qrDataUri}" alt="QR">` : ''}</div>
+    <div class="total-col">
+      <div class="total-val">${escapeHtml(ctx.total)}</div>
+      ${ctx.issuer.vatNote ? `<div class="vat-note">${escapeHtml(ctx.issuer.vatNote)}</div>` : ''}
+    </div>
+  </div>
+
+  ${ctx.notes.length > 0 ? `<div class="notes">${ctx.notes.map((n) => `<p>${escapeHtml(n)}</p>`).join('')}</div>` : ''}
+  ${footerLogoUri ? `<div class="footer-logo"><img src="${footerLogoUri}" alt=""></div>` : ''}
+</div>
+</body>
+</html>`;
 }
 
 export function modernInvoiceHtml(ctx: InvoiceTemplateContext, opts: ModernHtmlOptions = {}): string {
@@ -175,6 +500,9 @@ export function modernInvoiceHtml(ctx: InvoiceTemplateContext, opts: ModernHtmlO
   const offset = opts.offsetMm ?? { top: 16, right: 16, bottom: 16, left: 16 };
   const cs = ctx.lang === 'cs';
   const bgStyle = opts.transparent ? 'background: transparent;' : 'background: #ffffff;';
+  const family = opts.fontFamily
+    ? `${opts.fontFamily}, -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`
+    : `-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`;
 
   const itemRows = ctx.items
     .map(
@@ -211,12 +539,13 @@ export function modernInvoiceHtml(ctx: InvoiceTemplateContext, opts: ModernHtmlO
 <title>${escapeHtml(ctx.typeLabel)} ${escapeHtml(ctx.number)}</title>
 <style>
   @page { size: A4; margin: ${offset.top}mm ${offset.right}mm ${offset.bottom}mm ${offset.left}mm; }
+  ${opts.fontCss ?? ''}
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0;
     ${bgStyle}
     color: #111827;
-    font: 10pt/1.45 -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font: 10pt/1.45 ${family};
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -394,7 +723,11 @@ function lookupPath(obj: unknown, path: string): string {
  * Simple Mustache-like template interpolation for custom user HTML templates.
  * Supports `{{#items}}...{{/items}}`, `{{#notes}}...{{/notes}}`, and `{{path}}` (HTML-escaped).
  */
-export function renderCustomHtmlTemplate(templateHtml: string, ctx: InvoiceTemplateContext): string {
+export function renderCustomHtmlTemplate(
+  templateHtml: string,
+  ctx: InvoiceTemplateContext,
+  profile?: LoadedProfile,
+): string {
   let out = templateHtml.replace(/\{\{#items\}\}([\s\S]*?)\{\{\/items\}\}/g, (_m, inner: string) =>
     ctx.items
       .map((item) =>
@@ -416,6 +749,10 @@ export function renderCustomHtmlTemplate(templateHtml: string, ctx: InvoiceTempl
     if (key === 'qrDataUri' || key === 'logoDataUri') return raw;
     return escapeHtml(raw);
   });
+
+  if (profile) {
+    out = inlineTemplateAssets(out, profile);
+  }
 
   return out;
 }

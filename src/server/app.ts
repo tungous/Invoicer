@@ -564,6 +564,8 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         .filter(Boolean);
       const template = (body.template ?? 'sheet').trim();
       const templateFile = (body.templateFile ?? '').trim();
+      const templateFontFile = (body.templateFontFile ?? '').trim();
+      const templateLogoFile = (body.templateLogoFile ?? '').trim();
       const templateAccent = (body.templateAccent ?? '#18181b').trim() || '#18181b';
 
       const nextRaw = {
@@ -587,6 +589,8 @@ export function buildApp(opts: AppOptions): FastifyInstance {
           ...existingPrint,
           template,
           template_file: templateFile || null,
+          template_font_file: templateFontFile || null,
+          template_logo_file: templateLogoFile || null,
           template_accent: templateAccent,
           template_offset_mm: {
             top: Number(body.offsetTop ?? 44) || 0,
@@ -626,9 +630,23 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     const payload = (req.body ?? {}) as { filename?: string; contentBase64?: string };
     const rawName = basename(String(payload.filename ?? 'template'));
     const ext = extname(rawName).toLowerCase();
-    const allowed = new Set(['.pdf', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.html']);
+    const allowed = new Set([
+      '.pdf',
+      '.svg',
+      '.png',
+      '.jpg',
+      '.jpeg',
+      '.webp',
+      '.html',
+      '.woff2',
+      '.woff',
+      '.ttf',
+      '.otf',
+    ]);
     if (!allowed.has(ext)) {
-      return reply.code(400).send({ error: 'Nepodporovaný formát šablony. Použijte PDF, SVG, PNG, JPG nebo HTML.' });
+      return reply
+        .code(400)
+        .send({ error: 'Nepodporovaný formát. Použijte PDF, SVG, PNG, JPG, HTML nebo font (.woff2/.ttf/.otf).' });
     }
     const base = rawName.slice(0, rawName.length - ext.length).replace(/[^a-zA-Z0-9._-]+/g, '-') || 'template';
     const safeName = `${base}${ext}`;

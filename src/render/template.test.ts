@@ -7,7 +7,7 @@ import { DEMO_PROFILE } from '../core/demo';
 import { parseProfile, type LoadedProfile } from '../core/profile';
 import { parseInvoice } from '../core/schema';
 import { invoicePdf, checkPdf } from './pdf';
-import { buildTemplateContext, modernInvoiceHtml, renderCustomHtmlTemplate } from './template';
+import { buildTemplateContext, inlineTemplateAssets, modernInvoiceHtml, renderCustomHtmlTemplate, studioInvoiceHtml } from './template';
 
 function sampleInvoice() {
   return parseInvoice(
@@ -105,6 +105,50 @@ describe('customizable PDF templates', () => {
       expect(pdf.pageCount).toBe(1);
       expect(Math.abs(pdf.widthPt - 595.28)).toBeLessThan(1);
       expect(Math.abs(pdf.heightPt - 841.89)).toBeLessThan(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  it('renders the Studio Swiss layout with bottom logo and inlines custom font/asset URLs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'invoicer-studio-'));
+    try {
+      const fs = await import('node:fs');
+      fs.mkdirSync(join(dir, 'templates'), { recursive: true });
+      writeFileSync(join(dir, 'templates/footer-logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'utf8');
+      writeFileSync(join(dir, 'templates/custom.woff2'), 'dummy-woff2-bytes', 'utf8');
+
+      const profile: LoadedProfile = Object.assign(
+        parseProfile({
+          ...DEMO_PROFILE,
+          print: {
+            template: 'studio',
+            template_logo_file: 'templates/footer-logo.svg',
+            template_font_file: 'templates/custom.woff2',
+          },
+        }),
+        { sourceDir: dir },
+      );
+
+      const inv = sampleInvoice();
+      const ctx = buildTemplateContext(inv, profile);
+      const html = studioInvoiceHtml(ctx, profile);
+      expect(html).toContain('Popis práce');
+      expect(html).toContain('[Cena]');
+      expect(html).toContain('Číslo faktury: 2026-0042');
+      expect(html).toContain('InvoicerCustomFont');
+      expect(html).toContain('data:image/svg+xml;base64,');
+
+      const inlined = inlineTemplateAssets(
+        `<style>@font-face{src:url('templates/custom.woff2');}</style><img src="templates/footer-logo.svg">`,
+        profile,
+      );
+      expect(inlined).toContain('data:font/woff2;base64,');
+      expect(inlined).toContain('data:image/svg+xml;base64,');
+
+      const pdf = await invoicePdf(inv, profile);
+      expect(pdf.pageCount).toBe(1);
+      expect(checkPdf(pdf, 1).filter((i) => !i.message.includes('fonts'))).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

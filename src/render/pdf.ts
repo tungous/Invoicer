@@ -19,10 +19,12 @@ import { toSheetModel } from './model';
 import { sheetHtml } from './html';
 import {
   buildTemplateContext,
+  customFontCss,
   loadBackgroundDataUri,
   modernInvoiceHtml,
   renderCustomHtmlTemplate,
   resolveTemplatePath,
+  studioInvoiceHtml,
 } from './template';
 
 /** A4 in PostScript points: 210 x 297 mm. */
@@ -227,9 +229,21 @@ export async function invoicePdf(
 ): Promise<InvoicePdfResult> {
   const templateMode = profile.print.template ?? 'sheet';
 
+  if (templateMode === 'studio') {
+    const ctx = buildTemplateContext(invoice, profile);
+    const html = studioInvoiceHtml(ctx, profile);
+    const result = await htmlToPdf(html, opts);
+    return { ...result, ...(opts.includeHtml ? { html } : {}), fileBaseName: fileBaseName(invoice) };
+  }
+
   if (templateMode === 'modern') {
     const ctx = buildTemplateContext(invoice, profile);
-    const html = modernInvoiceHtml(ctx, { accent: profile.print.template_accent });
+    const font = customFontCss(profile);
+    const html = modernInvoiceHtml(ctx, {
+      accent: profile.print.template_accent,
+      fontCss: font.css,
+      fontFamily: font.family,
+    });
     const result = await htmlToPdf(html, opts);
     return { ...result, ...(opts.includeHtml ? { html } : {}), fileBaseName: fileBaseName(invoice) };
   }
@@ -243,7 +257,7 @@ export async function invoicePdf(
       throw new Error(`Custom HTML template not found: ${profile.print.template_file}`);
     }
     const ctx = buildTemplateContext(invoice, profile);
-    const html = renderCustomHtmlTemplate(readFileSync(tplPath, 'utf8'), ctx);
+    const html = renderCustomHtmlTemplate(readFileSync(tplPath, 'utf8'), ctx, profile);
     const result = await htmlToPdf(html, opts);
     return { ...result, ...(opts.includeHtml ? { html } : {}), fileBaseName: fileBaseName(invoice) };
   }

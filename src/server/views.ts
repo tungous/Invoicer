@@ -2139,6 +2139,7 @@ ${banner}
           value: tpl,
           options: [
             ['sheet', 'Terminálová (tečkovaná, výchozí)'],
+            ['studio', 'Studio (čistá typografie + logo dole)'],
             ['modern', 'Moderní vektorová'],
             ['illustrator', 'Vlastní podklad (Illustrator PDF / SVG / PNG)'],
             ['custom_html', 'Vlastní HTML šablona (.html)'],
@@ -2156,9 +2157,31 @@ ${banner}
         <input id="templateFile" name="templateFile" value="${h(profile.print.template_file ?? '')}" placeholder="templates/invoice-bg.pdf">
       </div>
       <div>
-        <label for="tplUpload">Nahrát šablonu z počítače (.pdf, .svg, .png, .html)</label>
+        <label for="tplUpload">Nahrát šablonu (.pdf, .svg, .png, .html)</label>
         <input type="file" id="tplUpload" accept=".pdf,.svg,.png,.jpg,.jpeg,.webp,.html" style="padding:5px;">
         <div id="tplUploadMsg" class="hint"></div>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="templateFontFile">Vlastní font (cesta v datovém adresáři)</label>
+        <input id="templateFontFile" name="templateFontFile" value="${h(profile.print.template_font_file ?? '')}" placeholder="templates/MyFont.woff2">
+      </div>
+      <div>
+        <label for="fontUpload">Nahrát font (.woff2, .woff, .ttf, .otf)</label>
+        <input type="file" id="fontUpload" accept=".woff2,.woff,.ttf,.otf" style="padding:5px;">
+        <div id="fontUploadMsg" class="hint"></div>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="templateLogoFile">Logo v patičce pro Studio šablonu</label>
+        <input id="templateLogoFile" name="templateLogoFile" value="${h(profile.print.template_logo_file ?? '')}" placeholder="templates/logo.svg">
+      </div>
+      <div>
+        <label for="logoUpload">Nahrát logo (.svg, .png, .jpg)</label>
+        <input type="file" id="logoUpload" accept=".svg,.png,.jpg,.jpeg,.webp" style="padding:5px;">
+        <div id="logoUploadMsg" class="hint"></div>
       </div>
     </div>
     <div class="row" style="grid-template-columns:repeat(4, minmax(0, 1fr));">
@@ -2188,37 +2211,42 @@ ${banner}
 
 <script>
 (function() {
-  var fileInput = document.getElementById('tplUpload');
-  var msg = document.getElementById('tplUploadMsg');
-  var targetInput = document.getElementById('templateFile');
-  if (!fileInput || !msg || !targetInput) return;
-  fileInput.addEventListener('change', function() {
-    var f = fileInput.files && fileInput.files[0];
-    if (!f) return;
-    msg.textContent = 'Nahrávám ' + f.name + '...';
-    var reader = new FileReader();
-    reader.onload = function() {
-      var res = String(reader.result || '');
-      var idx = res.indexOf(',');
-      var b64 = idx >= 0 ? res.slice(idx + 1) : '';
-      fetch('/settings/template', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ filename: f.name, contentBase64: b64 })
-      })
-      .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
-      .then(function(x) {
-        if (!x.ok) {
-          msg.textContent = x.d.error || 'Nahrání selhalo.';
-          return;
-        }
-        targetInput.value = x.d.path;
-        msg.textContent = 'Nahráno: ' + x.d.path + ' (klikněte na Uložit nastavení)';
-      })
-      .catch(function() { msg.textContent = 'Nahrání selhalo.'; });
-    };
-    reader.readAsDataURL(f);
-  });
+  function wireUpload(inputId, targetId, msgId) {
+    var fileInput = document.getElementById(inputId);
+    var msg = document.getElementById(msgId);
+    var targetInput = document.getElementById(targetId);
+    if (!fileInput || !msg || !targetInput) return;
+    fileInput.addEventListener('change', function() {
+      var f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      msg.textContent = 'Nahrávám ' + f.name + '...';
+      var reader = new FileReader();
+      reader.onload = function() {
+        var res = String(reader.result || '');
+        var idx = res.indexOf(',');
+        var b64 = idx >= 0 ? res.slice(idx + 1) : '';
+        fetch('/settings/template', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ filename: f.name, contentBase64: b64 })
+        })
+        .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
+        .then(function(x) {
+          if (!x.ok) {
+            msg.textContent = x.d.error || 'Nahrání selhalo.';
+            return;
+          }
+          targetInput.value = x.d.path;
+          msg.textContent = 'Nahráno: ' + x.d.path + ' (klikněte na Uložit nastavení)';
+        })
+        .catch(function() { msg.textContent = 'Nahrání selhalo.'; });
+      };
+      reader.readAsDataURL(f);
+    });
+  }
+  wireUpload('tplUpload', 'templateFile', 'tplUploadMsg');
+  wireUpload('fontUpload', 'templateFontFile', 'fontUploadMsg');
+  wireUpload('logoUpload', 'templateLogoFile', 'logoUploadMsg');
 })();
 </script>`;
 
