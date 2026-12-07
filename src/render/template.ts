@@ -785,3 +785,50 @@ export function loadBackgroundDataUri(filePath: string): string {
   const b64 = readFileSync(filePath).toString('base64');
   return `data:${mime};base64,${b64}`;
 }
+
+export function renderInvoiceTemplateHtml(invoice: Invoice, profile: LoadedProfile): string | null {
+  const mode = profile.print.template ?? 'sheet';
+  if (mode === 'sheet') return null;
+
+  const ctx = buildTemplateContext(invoice, profile);
+  if (mode === 'studio') {
+    return studioInvoiceHtml(ctx, profile);
+  }
+  if (mode === 'modern') {
+    const font = customFontCss(profile);
+    return modernInvoiceHtml(ctx, {
+      accent: profile.print.template_accent,
+      fontCss: font.css,
+      fontFamily: font.family,
+    });
+  }
+  if (mode === 'custom_html' && profile.print.template_file) {
+    try {
+      const tplPath = resolveTemplatePath(profile.print.template_file, profile);
+      if (existsSync(tplPath)) {
+        return renderCustomHtmlTemplate(readFileSync(tplPath, 'utf8'), ctx, profile);
+      }
+    } catch {
+      return null;
+    }
+  }
+  if (mode === 'illustrator' && profile.print.template_file) {
+    try {
+      const tplPath = resolveTemplatePath(profile.print.template_file, profile);
+      if (existsSync(tplPath) && extname(tplPath).toLowerCase() !== '.pdf') {
+        const font = customFontCss(profile);
+        return modernInvoiceHtml(ctx, {
+          accent: profile.print.template_accent,
+          backgroundDataUri: loadBackgroundDataUri(tplPath),
+          offsetMm: profile.print.template_offset_mm,
+          hideHeader: true,
+          fontCss: font.css,
+          fontFamily: font.family,
+        });
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}

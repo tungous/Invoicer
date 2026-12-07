@@ -47,6 +47,7 @@ import {
 import { fontFaceCss } from '../render/fonts';
 import { checkParsedDocument, extractSheet, parseInvoiceDocument } from '../render/markdown';
 import { invoicePdf } from '../render/pdf';
+import { renderInvoiceTemplateHtml } from '../render/template';
 import { APP_ROOT, assetRoots, loadAsset } from '../render/logo';
 import {
   buildDraft,
@@ -837,6 +838,12 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       qrDataUri = generateQrDataUri(spayd);
     }
 
+    const previewHtml = renderInvoiceTemplateHtml(invoice, activeStore.profile);
+    const previewPdfUrl =
+      !previewHtml && activeStore.profile.print.template === 'illustrator'
+        ? `/invoices/${encodeURIComponent(invoice.number)}/pdf`
+        : undefined;
+
     return html(
       reply,
       detailPage({
@@ -879,6 +886,8 @@ export function buildApp(opts: AppOptions): FastifyInstance {
           total: format(line.amountMinor),
         })),
         sheet: extractSheet(document.body),
+        ...(previewHtml ? { previewHtml } : {}),
+        ...(previewPdfUrl ? { previewPdfUrl } : {}),
         drifted: checkParsedDocument(document, activeStore.profile).length > 0,
         hasPdf: existsSync(pdfPathFor(found.path)),
         hasIsdoc: existsSync(isdocPathFor(found.path)),

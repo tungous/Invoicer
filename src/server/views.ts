@@ -575,6 +575,7 @@ pre.ascii b { color: var(--fg); font-weight: 500; }
 
 .paper { background: var(--paper); color: #000; padding: 20px 22px; overflow-x: auto; border-radius: 12px; }
 .paper pre { margin: 0; font: 12px/1.35 var(--mono); white-space: pre; }
+.paper-frame { display: block; width: 100%; aspect-ratio: 210 / 297; max-height: 980px; border: 0; border-radius: 12px; background: #ffffff; }
 .warn { border: 1px solid rgba(251, 191, 36, 0.3); background: rgba(251, 191, 36, 0.08); color: var(--warn);
         padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 13px; }
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; }
@@ -1528,6 +1529,8 @@ export interface DetailView {
   /** every money value already formatted */
   items: { description: string; qty: string; unit: string; unitPrice: string; total: string }[];
   sheet: string;
+  previewHtml?: string;
+  previewPdfUrl?: string;
   drifted: boolean;
   hasPdf: boolean;
   /** whether an ISDOC export is already on disk; the route generates one if not */
@@ -1697,7 +1700,13 @@ ${
 }
 
 <section class="panel" style="margin-top:16px;padding:0">
-  <div class="paper"><pre>${h(view.sheet.replace(/\n+$/, ''))}</pre></div>
+  ${
+    view.previewHtml
+      ? `<iframe class="paper-frame" sandbox="" srcdoc="${h(view.previewHtml)}" title="Náhled faktury"></iframe>`
+      : view.previewPdfUrl
+        ? `<iframe class="paper-frame" src="${h(view.previewPdfUrl)}" title="Náhled faktury"></iframe>`
+        : `<div class="paper"><pre>${h(view.sheet.replace(/\n+$/, ''))}</pre></div>`
+  }
 </section>`;
 
   return layout({

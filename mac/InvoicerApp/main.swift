@@ -5,6 +5,7 @@ import WebKit
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var window: NSWindow!
     private var webView: WKWebView!
+    private var previewWindows: [NSWindow] = []
     private var serverProcess: Process?
     private var baseURL: URL?
 
@@ -56,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let viewMenu = NSMenu(title: "Zobrazení")
         viewMenu.addItem(withTitle: "Obnovit", action: #selector(reloadPage), keyEquivalent: "r")
         viewMenu.addItem(withTitle: "Zpět", action: #selector(goBack), keyEquivalent: "[")
+        viewMenu.addItem(.separator())
+        viewMenu.addItem(withTitle: "Zavřít okno", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         viewMenuItem.submenu = viewMenu
 
         NSApp.mainMenu = mainMenu
@@ -221,9 +224,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = navigationAction.request.url {
-            webView.load(URLRequest(url: url))
+        guard let url = navigationAction.request.url else { return nil }
+        let rect = NSRect(x: 0, y: 0, width: 860, height: 980)
+        let previewWin = NSWindow(
+            contentRect: rect,
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        previewWin.title = url.lastPathComponent.isEmpty ? "Náhled PDF" : "Náhled PDF"
+        previewWin.appearance = NSAppearance(named: .darkAqua)
+        previewWin.backgroundColor = NSColor(red: 9/255, green: 9/255, blue: 11/255, alpha: 1)
+        previewWin.center()
+        previewWin.isReleasedWhenClosed = false
+
+        let previewWeb = WKWebView(frame: rect, configuration: configuration)
+        previewWeb.navigationDelegate = self
+        previewWeb.uiDelegate = self
+        previewWin.contentView = previewWeb
+        previewWin.makeKeyAndOrderFront(nil)
+        previewWindows.append(previewWin)
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: previewWin,
+            queue: .main
+        ) { [weak self, weak previewWin] _ in
+            guard let self = self, let win = previewWin else { return }
+            self.previewWindows.removeAll { $0 === win }
         }
+        previewWeb.load(URLRequest(url: url))
         return nil
     }
 
