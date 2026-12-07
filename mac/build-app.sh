@@ -16,6 +16,7 @@ mkdir -p "$MACOS" "$APP_RES"
 echo "==> Compiling Swift desktop shell"
 swiftc -O \
   -framework Cocoa \
+  -framework PDFKit \
   -framework WebKit \
   "$ROOT/mac/InvoicerApp/main.swift" \
   -o "$MACOS/Invoicer"

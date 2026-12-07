@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import PDFKit
 import UniformTypeIdentifiers
 import WebKit
 
@@ -8,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var webView: WKWebView!
     private var previewWindows: [NSWindow] = []
     private var previewUrls: [ObjectIdentifier: URL] = [:]
+    private var previewData: [ObjectIdentifier: (data: Data, filename: String)] = [:]
     private var serverProcess: Process?
     private var baseURL: URL?
 
@@ -257,29 +259,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         bar.addSubview(saveBtn)
         bar.addSubview(openPreviewBtn)
 
-        let previewWeb = WKWebView(frame: NSRect(x: 0, y: 0, width: rect.width, height: rect.height - barHeight), configuration: configuration)
-        previewWeb.autoresizingMask = [.width, .height]
-        previewWeb.navigationDelegate = self
-        previewWeb.uiDelegate = self
+        let previewView = PDFView(frame: NSRect(x: 0, y: 0, width: rect.width, height: rect.height - barHeight))
+        previewView.autoresizingMask = [.width, .height]
+        previewView.autoScales = true
+        previewView.backgroundColor = NSColor(red: 23/255, green: 23/255, blue: 23/255, alpha: 1)
 
-        container.addSubview(previewWeb)
+        container.addSubview(previewView)
         container.addSubview(bar)
         previewWin.contentView = container
         previewWin.makeKeyAndOrderFront(nil)
 
+        let winId = ObjectIdentifier(previewWin)
         previewWindows.append(previewWin)
-        previewUrls[ObjectIdentifier(previewWin)] = url
+        previewUrls[winId] = url
         NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification,
             object: previewWin,
             queue: .main
         ) { [weak self, weak previewWin] _ in
             guard let self = self, let win = previewWin else { return }
-            self.previewUrls.removeValue(forKey: ObjectIdentifier(win))
+            let id = ObjectIdentifier(win)
+            self.previewUrls.removeValue(forKey: id)
+            self.previewData.removeValue(forKey: id)
             self.previewWindows.removeAll { $0 === win }
             win.contentView = nil
         }
-        previewWeb.load(URLRequest(url: url))
+        fetchPdfData(from: url) { [weak self, weak previewView] data, suggested in
+            guard let data = data else { return }
+            self?.previewData[winId] = (data, suggested)
+            previewView?.document = PDFDocument(data: data)
+        }
     }
 
     private func fetchPdfData(from url: URL, completion: @escaping (Data?, String) -> Void) {
@@ -301,9 +310,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     @objc private func handleSavePdfButton(_ sender: NSButton) {
-        guard let win = sender.window, let url = previewUrls[ObjectIdentifier(win)] else { return }
-        fetchPdfData(from: url) { data, suggested in
-            guard let data = data else { return }
+        guard let win = sender.window else { return }
+        let id = ObjectIdentifier(win)
+        let save = { (data: Data, suggested: String) in
             let panel = NSSavePanel()
             panel.nameFieldStringValue = suggested
             panel.allowedContentTypes = [.pdf]
@@ -313,12 +322,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 }
             }
         }
+        if let cached = previewData[id] {
+            save(cached.data, cached.filename)
+            return
+        }
+        guard let url = previewUrls[id] else { return }
+        fetchPdfData(from: url) { data, suggested in
+            guard let data = data else { return }
+            save(data, suggested)
+        }
     }
 
     @objc private func handleOpenInPreviewButton(_ sender: NSButton) {
-        guard let win = sender.window, let url = previewUrls[ObjectIdentifier(win)] else { return }
-        fetchPdfData(from: url) { data, suggested in
-            guard let data = data else { return }
+        guard let win = sender.window else { return }
+        let id = ObjectIdentifier(win)
+        let openFile = { (data: Data, suggested: String) in
             let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(suggested)
             do {
                 try data.write(to: tmp)
@@ -326,6 +344,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             } catch {
                 // ignore write failure
             }
+        }
+        if let cached = previewData[id] {
+            openFile(cached.data, cached.filename)
+            return
+        }
+        guard let url = previewUrls[id] else { return }
+        fetchPdfData(from: url) { data, suggested in
+            guard let data = data else { return }
+            openFile(data, suggested)
         }
     }
 
