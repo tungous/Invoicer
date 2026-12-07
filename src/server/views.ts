@@ -291,6 +291,10 @@ header.topbar {
   .delete-form { margin-left: 0; }
   .actions { gap: 6px; }
   .button, .seg-item { font-size: 12px; padding: 5px 10px; min-height: 34px; }
+  .topbar-actions .button { height: 28px; min-height: 28px; padding: 0 9px; font-size: 11.5px; gap: 5px; border-radius: 6px; }
+  .topbar-actions .button svg { width: 13px; height: 13px; }
+  .chart-scroll .area-chart { min-width: 640px; }
+  .chart-tick, .chart-axis { font-size: 12px; }
   form label { font-size: 11px; }
   form .hint { font-size: 11.5px; }
   form input, form textarea { font-size: 16px; }
@@ -430,6 +434,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 .badge.dim { color: #d4d4d8; background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.10); }
 .badge.faint { color: var(--faint); background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.07); }
 
+.chart-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
 .chart { display: block; width: 100%; height: auto; margin: 4px 0 8px; }
 .chart-grid { stroke: rgba(255, 255, 255, 0.06); stroke-dasharray: 2 4; stroke-width: 1; }
 .chart-base { stroke: rgba(255, 255, 255, 0.14); stroke-width: 1; }
@@ -849,7 +854,7 @@ try { if (localStorage.getItem('invoicer_sidebar') === 'collapsed') document.bod
         </div>
       </div>
       <div class="topbar-actions">
-        ${opts.writable === true && opts.active !== 'new' ? '<a href="/invoices/new" class="button btn-primary"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Nová faktura</span></a>' : ''}
+        ${opts.writable === true && opts.active !== 'new' ? '<a href="/invoices/new" class="button btn-primary"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg><span>Nová faktura</span></a>' : ''}
       </div>
     </header>
     <div class="wrap">
@@ -1061,6 +1066,8 @@ function chartPanel(dashboard: Dashboard, currency: string, _mark: string): stri
   const svg = areaChartSvg({
     bars,
     format,
+    width: 880,
+    height: 210,
     title: `Fakturováno po měsících, ${currency}`,
     color,
     id: currency.toLowerCase(),
@@ -1072,7 +1079,7 @@ function chartPanel(dashboard: Dashboard, currency: string, _mark: string): stri
   return `<section class="panel">
   <h2>Fakturováno po měsících (${h(currency)})</h2>
   <div class="dim">${billed} z ${bars.length} měsíců s fakturami</div>
-  ${svg}
+  <div class="chart-scroll">${svg}</div>
   <details>
     <summary class="dim" style="cursor:pointer;margin-top:6px">textová verze</summary>
     <pre class="ascii">${ascii}</pre>
