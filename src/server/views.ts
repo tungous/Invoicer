@@ -789,10 +789,13 @@ button.primary:hover { opacity: 0.9; }
   margin-bottom: 16px;
 }
 .export-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: end;
+}
+.export-grid .field {
+  min-width: 150px;
 }
 .editor-split {
   display: grid;
@@ -1551,19 +1554,16 @@ export function listPage(view: ListView): string {
     )
     .join('');
 
-  const currentYear = view.year ?? new Date().getFullYear();
-  const exportYears = view.years.length ? view.years : [currentYear];
-  const yearOptions = exportYears
-    .map((y) => `<option value="${y}"${y === currentYear ? ' selected' : ''}>${y}</option>`)
-    .join('');
+  const currentYear = String(view.year ?? new Date().getFullYear());
+  const exportYears = view.years.length ? view.years : [Number(currentYear)];
+  const yearOptions = exportYears.map((y) => [String(y), String(y)] as const);
   const monthNames = [
-    '1 — Leden', '2 — Únor', '3 — Březen', '4 — Duben',
-    '5 — Květen', '6 — Červen', '7 — Červenec', '8 — Srpen',
-    '9 — Září', '10 — Říjen', '11 — Listopad', '12 — Prosinec',
+    'Leden', 'Únor', 'Březen', 'Duben',
+    'Květen', 'Červen', 'Červenec', 'Srpen',
+    'Září', 'Říjen', 'Listopad', 'Prosinec',
   ];
-  const monthOptions = monthNames
-    .map((label, idx) => `<option value="${idx + 1}"${idx === new Date().getMonth() ? ' selected' : ''}>${h(label)}</option>`)
-    .join('');
+  const monthOptions = monthNames.map((label, idx) => [String(idx + 1), `${idx + 1} — ${label}`] as const);
+  const currentMonth = String(new Date().getMonth() + 1);
 
   const body = `
 <h1>Faktury</h1>
@@ -1572,39 +1572,48 @@ export function listPage(view: ListView): string {
   <div class="segmented" role="navigation" aria-label="Filtr stavu">${filters}</div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
     <input type="search" class="data-table-search" data-table-search="invoices-table" placeholder="Hledat odběratele nebo číslo..." aria-label="Hledat faktury">
-    <button type="button" id="export-toggle-btn" class="button">Export pro účetní</button>
+    <button type="button" id="export-toggle-btn" class="button">Export</button>
     ${view.writable === true ? '<a href="/invoices/import" class="button">Importovat PDF</a>' : ''}
   </div>
 </div>
 <section id="export-panel" class="panel export-panel" hidden>
-  <h2 style="margin-top:0;">Export pro účetní (ZIP + CSV)</h2>
-  <p class="hint" style="margin-top:0;margin-bottom:12px;">Stáhne archiv s přehledem <span class="mono">faktury-prehled.csv</span>, PDF doklady a ISDOC soubory pro vybrané období.</p>
+  <h2 style="margin-top:0;margin-bottom:12px;">Export</h2>
   <div class="export-grid">
     <div class="field">
       <label for="exp-period">Období</label>
-      <select id="exp-period">
-        <option value="all">Celý rok</option>
-        <option value="month">Měsíc</option>
-        <option value="quarter">Čtvrtletí</option>
-        <option value="custom">Vlastní rozsah</option>
-      </select>
+      ${shadcnSelect({
+        id: 'exp-period',
+        name: 'exp-period',
+        value: 'all',
+        options: [
+          ['all', 'Celý rok'],
+          ['month', 'Měsíc'],
+          ['quarter', 'Čtvrtletí'],
+          ['custom', 'Vlastní rozsah'],
+        ],
+      })}
     </div>
     <div class="field" id="exp-year-wrap">
       <label for="exp-year">Rok</label>
-      <select id="exp-year">${yearOptions}</select>
+      ${shadcnSelect({ id: 'exp-year', name: 'exp-year', value: currentYear, options: yearOptions })}
     </div>
     <div class="field" id="exp-month-wrap" hidden>
       <label for="exp-month">Měsíc</label>
-      <select id="exp-month">${monthOptions}</select>
+      ${shadcnSelect({ id: 'exp-month', name: 'exp-month', value: currentMonth, options: monthOptions })}
     </div>
     <div class="field" id="exp-quarter-wrap" hidden>
       <label for="exp-quarter">Čtvrtletí</label>
-      <select id="exp-quarter">
-        <option value="1">Q1 (leden–březen)</option>
-        <option value="2">Q2 (duben–červen)</option>
-        <option value="3">Q3 (červenec–září)</option>
-        <option value="4">Q4 (říjen–prosinec)</option>
-      </select>
+      ${shadcnSelect({
+        id: 'exp-quarter',
+        name: 'exp-quarter',
+        value: '1',
+        options: [
+          ['1', 'Q1 (leden–březen)'],
+          ['2', 'Q2 (duben–červen)'],
+          ['3', 'Q3 (červenec–září)'],
+          ['4', 'Q4 (říjen–prosinec)'],
+        ],
+      })}
     </div>
     <div class="field" id="exp-from-wrap" hidden>
       <label for="exp-from">Od</label>
@@ -1616,14 +1625,19 @@ export function listPage(view: ListView): string {
     </div>
     <div class="field">
       <label for="exp-status">Stav</label>
-      <select id="exp-status">
-        <option value="">Všechny stavy</option>
-        <option value="paid">zaplaceno</option>
-        <option value="sent">vystaveno</option>
-        <option value="overdue">po splatnosti</option>
-        <option value="draft">návrh</option>
-        <option value="void">storno</option>
-      </select>
+      ${shadcnSelect({
+        id: 'exp-status',
+        name: 'exp-status',
+        value: '',
+        options: [
+          ['', 'Všechny stavy'],
+          ['paid', 'zaplaceno'],
+          ['sent', 'vystaveno'],
+          ['overdue', 'po splatnosti'],
+          ['draft', 'návrh'],
+          ['void', 'stornováno'],
+        ],
+      })}
     </div>
   </div>
   <div class="actions" style="margin-top:14px;">
@@ -2833,6 +2847,7 @@ function aresLookupScript(opts: {
         ${opts.countryId ? `var cEl = document.getElementById(${JSON.stringify(opts.countryId)}); if (cEl && x.d.country) cEl.value = x.d.country;` : ''}
         var addrEl = document.getElementById(${JSON.stringify(opts.addrId)});
         if (addrEl && Array.isArray(x.d.address)) addrEl.value = x.d.address.join('\\n');
+        icoEl.dispatchEvent(new Event('change', { bubbles: true }));
         show('Načteno z ARES: ' + x.d.name, 'ok');
       })
       .catch(function() { show('Nepodařilo se spojit s registrem ARES.', 'err'); })

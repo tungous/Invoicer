@@ -83,7 +83,7 @@ export function filterRecordsForExport(
 }
 
 export function exportFilenameBase(filter: ExportFilter): string {
-  const parts = ['faktury-ucetni'];
+  const parts = ['faktury-export'];
   if (filter.period === 'custom') {
     if (filter.from) parts.push(filter.from);
     if (filter.to) parts.push(filter.to);

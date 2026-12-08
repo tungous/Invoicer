@@ -871,10 +871,23 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!values.client_name?.trim()) {
       values.client_name = 'Název odběratele';
     }
-    if (itemRowsUsed(values) === 0 || !values.item_1_description?.trim()) {
-      values.item_1_description = values.item_1_description?.trim() || 'Položka faktury';
-      values.item_1_qty = values.item_1_qty?.trim() || '1';
-      values.item_1_price = values.item_1_price?.trim() || '0';
+    const usedRows = itemRowsUsed(values);
+    for (let r = 1; r <= usedRows; r++) {
+      const desc = values[`item_${r}_description`]?.trim() ?? '';
+      const detail = values[`item_${r}_detail`]?.trim() ?? '';
+      const qty = values[`item_${r}_qty`]?.trim() ?? '';
+      const unit = values[`item_${r}_unit`]?.trim() ?? '';
+      const price = values[`item_${r}_price`]?.trim() ?? '';
+      if (desc || detail || qty || unit || price) {
+        if (!desc) values[`item_${r}_description`] = 'Položka';
+        if (!qty) values[`item_${r}_qty`] = '1';
+        if (!price) values[`item_${r}_price`] = '0';
+      }
+    }
+    if (usedRows === 0) {
+      values.item_1_description = 'Položka faktury';
+      values.item_1_qty = '1';
+      values.item_1_price = '0';
     }
 
     const built = buildDraft(values);

@@ -860,11 +860,14 @@ describe('dashboard password authentication', () => {
           item_1_description: 'Vývoj aplikace',
           item_1_qty: '2',
           item_1_price: '2500',
+          item_2_description: 'Rozpracovaná položka bez ceny',
+          item_2_qty: '3',
         }),
       });
       expect(res.statusCode).toBe(200);
       const data = res.json();
       expect(data.html).toContain('Náhledový klient s.r.o.');
+      expect(data.html).toContain('Rozpracovaná položka bez ceny');
       expect(data.totalDisplay).toContain('5');
       expect(recordSummaries(store.root).records.length).toBe(before);
     } finally {

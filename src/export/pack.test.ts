@@ -74,7 +74,7 @@ describe('buildAccountantPack', () => {
 
       const pack = await buildAccountantPack(store, { year: 2026, period: 'month', month: 11 });
       expect(pack.count).toBe(1);
-      expect(pack.filenameBase).toBe('faktury-ucetni-2026-m11');
+      expect(pack.filenameBase).toBe('faktury-export-2026-m11');
       expect(pack.csv.startsWith('\uFEFF')).toBe(true);
       expect(pack.csv).toContain('2026-0001;Faktura;zaplaceno;2026-11-05');
       expect(pack.csv).toContain('Klient Čech s.r.o.;12345678');
