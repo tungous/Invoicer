@@ -914,7 +914,7 @@ export function layout(opts: LayoutOptions): string {
 
   const settingsSidebar =
     opts.writable === true
-      ? `<a href="/settings" class="sidebar-link${opts.active === 'settings' ? ' active' : ''}" title="Nastavení">${RAIL_ICON.settings}<span>Nastavení</span></a>`
+      ? `<a href="/settings" class="sidebar-link${opts.active === 'settings' ? ' active' : ''}" style="margin-top:auto;" title="Nastavení">${RAIL_ICON.settings}<span>Nastavení</span></a>`
       : '';
 
   const logoutSidebar =
@@ -960,8 +960,8 @@ try { if (localStorage.getItem('invoicer_sidebar') === 'collapsed') document.bod
       </span>
       <span class="sidebar-brand-text">${APP_NAME}</span>
     </a>
-    <nav class="sidebar-nav">${sidebarLinks}</nav>
-    ${settingsSidebar || logoutSidebar ? `<div class="sidebar-footer">${settingsSidebar}${logoutSidebar}</div>` : ''}
+    <nav class="sidebar-nav">${sidebarLinks}${settingsSidebar}</nav>
+    ${logoutSidebar ? `<div class="sidebar-footer">${logoutSidebar}</div>` : ''}
   </aside>
   <div class="main">
     <header class="topbar">

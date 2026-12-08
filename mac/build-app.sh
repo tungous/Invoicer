@@ -24,14 +24,25 @@ swiftc -O \
 cp "$ROOT/mac/InvoicerApp/Info.plist" "$CONTENTS/Info.plist"
 
 if command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1 && [ -f "$ROOT/invoicer-logo.png" ]; then
-  ICON_SRC="$OUT_DIR/invoicer-logo-inverted.png"
+  ICON_SRC="$OUT_DIR/invoicer-logo-tile.png"
   swift -e '
 import Cocoa
 let src = URL(fileURLWithPath: CommandLine.arguments[1])
 let dst = URL(fileURLWithPath: CommandLine.arguments[2])
-if let ci = CIImage(contentsOf: src),
-   let inv = CIFilter(name: "CIColorInvert", parameters: [kCIInputImageKey: ci])?.outputImage {
-  let rep = NSBitmapImageRep(ciImage: inv)
+if let img = NSImage(contentsOf: src) {
+  let size: CGFloat = 1024
+  let rep = NSBitmapImageRep(
+    bitmapDataPlanes: nil, pixelsWide: Int(size), pixelsHigh: Int(size),
+    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+  )!
+  NSGraphicsContext.saveGraphicsState()
+  NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+  NSColor(srgbRed: 24/255, green: 24/255, blue: 27/255, alpha: 1).setFill()
+  NSBezierPath(rect: NSRect(x: 0, y: 0, width: size, height: size)).fill()
+  let pad: CGFloat = 128
+  img.draw(in: NSRect(x: pad, y: pad, width: size - pad * 2, height: size - pad * 2))
+  NSGraphicsContext.restoreGraphicsState()
   try? rep.representation(using: .png, properties: [:])?.write(to: dst)
 }
 ' "$ROOT/invoicer-logo.png" "$ICON_SRC" || cp "$ROOT/invoicer-logo.png" "$ICON_SRC"
