@@ -23,18 +23,20 @@ swiftc -O \
 
 cp "$ROOT/mac/InvoicerApp/Info.plist" "$CONTENTS/Info.plist"
 
-if command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1 && [ -f "$ROOT/tung-logo-256px-black.png" ]; then
+if command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1 && [ -f "$ROOT/invoicer-logo.png" ]; then
   ICONSET="$OUT_DIR/Invoicer.iconset"
   rm -rf "$ICONSET"
   mkdir -p "$ICONSET"
-  sips -s format png -z 16 16     "$ROOT/tung-logo-256px-black.png" --out "$ICONSET/icon_16x16.png" >/dev/null
-  sips -s format png -z 32 32     "$ROOT/tung-logo-256px-black.png" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
-  sips -s format png -z 32 32     "$ROOT/tung-logo-256px-black.png" --out "$ICONSET/icon_32x32.png" >/dev/null
-  sips -s format png -z 64 64     "$ROOT/tung-logo-256px-black.png" --out "$ICONSET/icon_32x32@2x.png" >/dev/null
-  sips -s format png -z 128 128   "$ROOT/tung-logo-256px-black.png" --out "$ICONSET/icon_128x128.png" >/dev/null
-  sips -s format png -z 256 256   "$ROOT/tung-logo-256px-black.png" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
-  sips -s format png -z 256 256   "$ROOT/tung-logo-256px-black.png" --out "$ICONSET/icon_256x256.png" >/dev/null
-  sips -s format png -z 512 512   "$ROOT/tung-logo-256px-black.png" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
+  sips -s format png -z 16 16     "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_16x16.png" >/dev/null
+  sips -s format png -z 32 32     "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
+  sips -s format png -z 32 32     "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_32x32.png" >/dev/null
+  sips -s format png -z 64 64     "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_32x32@2x.png" >/dev/null
+  sips -s format png -z 128 128   "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_128x128.png" >/dev/null
+  sips -s format png -z 256 256   "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
+  sips -s format png -z 256 256   "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_256x256.png" >/dev/null
+  sips -s format png -z 512 512   "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
+  sips -s format png -z 512 512   "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_512x512.png" >/dev/null
+  sips -s format png -z 1024 1024 "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
   iconutil -c icns "$ICONSET" -o "$RES/AppIcon.icns" || true
   rm -rf "$ICONSET"
 fi
@@ -47,7 +49,7 @@ echo "==> Bundling desktop server"
   --packages=external \
   --outfile="$APP_RES/desktop.mjs"
 
-cp "$ROOT/package.json" "$ROOT/package-lock.json" "$ROOT/tung-logo-256px-black.png" "$APP_RES/"
+cp "$ROOT/package.json" "$ROOT/package-lock.json" "$ROOT/tung-logo-256px-black.png" "$ROOT/invoicer-logo.png" "$APP_RES/"
 
 echo "==> Copying production dependencies into app bundle"
 cp -R "$ROOT/node_modules" "$APP_RES/node_modules"

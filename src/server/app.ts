@@ -306,20 +306,26 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       .send(fontFaceCss());
   });
 
-  const logoSpec = store.profile.issuer.logo ?? 'tung-logo-256px-black.png';
   let logoBuffer: Buffer | null = null;
   let logoMime = 'image/png';
   try {
-    const resolved = loadAsset(logoSpec, assetRoots(store.profile));
-    logoBuffer = readFileSync(resolved.path);
-    logoMime = resolved.mime;
+    const appLogo = loadAsset('invoicer-logo.png', [APP_ROOT, process.cwd()]);
+    logoBuffer = readFileSync(appLogo.path);
+    logoMime = appLogo.mime;
   } catch {
+    const logoSpec = store.profile.issuer.logo ?? 'tung-logo-256px-black.png';
     try {
-      const fallback = loadAsset('tung-logo-256px-black.png', [APP_ROOT, process.cwd()]);
-      logoBuffer = readFileSync(fallback.path);
-      logoMime = fallback.mime;
+      const resolved = loadAsset(logoSpec, assetRoots(store.profile));
+      logoBuffer = readFileSync(resolved.path);
+      logoMime = resolved.mime;
     } catch {
-      // no logo found
+      try {
+        const fallback = loadAsset('tung-logo-256px-black.png', [APP_ROOT, process.cwd()]);
+        logoBuffer = readFileSync(fallback.path);
+        logoMime = fallback.mime;
+      } catch {
+        // no logo found
+      }
     }
   }
 

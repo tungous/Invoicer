@@ -34,7 +34,7 @@ RUN npm ci --ignore-scripts
 # in sync with the source — which makes it a runtime dependency of this image, not
 # a development tool. Installing it as the latter produces an image that builds
 # perfectly and dies on `Cannot find package 'tsx'` the moment it starts.
-COPY tsconfig.json tung-logo-256px-black.png ./
+COPY tsconfig.json tung-logo-256px-black.png invoicer-logo.png ./
 COPY src ./src
 
 # Run as the unprivileged user the image already provides, so Chromium keeps its
