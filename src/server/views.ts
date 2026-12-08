@@ -197,7 +197,7 @@ aside.sidebar {
   display: flex; align-items: center; justify-content: center;
   background: #18181b; border: 1px solid var(--line);
 }
-.sidebar-logo-wrap .nav-logo { height: 16px; width: 16px; object-fit: contain; filter: invert(1); }
+.sidebar-logo-wrap .nav-logo { height: 18px; width: 18px; object-fit: contain; }
 .sidebar-brand-text { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; transition: opacity 0.14s ease; }
 .sidebar-group-label {
   font-size: 11px; font-weight: 500; color: var(--faint);
