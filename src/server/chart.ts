@@ -188,12 +188,12 @@ function monotonePath(pts: readonly { x: number; y: number }[]): string {
 
 export function areaChartSvg(opts: AreaChartOptions): string {
   const width = opts.width ?? 1080;
-  const height = opts.height ?? 190;
-  const ticks = opts.ticks ?? 3;
+  const height = opts.height ?? 180;
+  const ticks = opts.ticks ?? 4;
   const bars = opts.bars;
   const color = opts.color ?? '#3b82f6';
 
-  const pad = { top: 14, right: 88, bottom: 28, left: 20 };
+  const pad = { top: 14, right: 12, bottom: 8, left: 12 };
   const plotWidth = width - pad.left - pad.right;
   const plotHeight = height - pad.top - pad.bottom;
   const baseY = pad.top + plotHeight;
@@ -211,29 +211,28 @@ export function areaChartSvg(opts: AreaChartOptions): string {
   });
 
   const parts: string[] = [];
+  parts.push('<div class="shadcn-chart">');
   parts.push(
     `<svg class="chart area-chart" viewBox="0 0 ${width} ${height}"` +
       ` role="img" aria-label="${escapeXml(opts.title ?? 'Monthly totals')}">`,
   );
 
-  if (maxValue > 0n) {
-    for (let i = 0; i <= ticks; i++) {
-      const y = baseY - (plotHeight * i) / ticks;
-      const value = BigInt(Math.round((scaleMax * i) / ticks));
-      parts.push(
-        `<line class="chart-grid" x1="${pad.left}" y1="${y.toFixed(1)}"` +
-          ` x2="${(width - pad.right).toFixed(1)}" y2="${y.toFixed(1)}"/>`,
-      );
-      parts.push(
-        `<text class="chart-tick" x="${width - 4}" y="${(y + 4).toFixed(1)}"` +
-          ` text-anchor="end">${escapeXml(opts.format(value))}</text>`,
-      );
-    }
+  for (let i = 1; i <= ticks; i++) {
+    const y = baseY - (plotHeight * i) / ticks;
+    parts.push(
+      `<line class="chart-grid" x1="${pad.left}" y1="${y.toFixed(1)}"` +
+        ` x2="${(width - pad.right).toFixed(1)}" y2="${y.toFixed(1)}"/>`,
+    );
   }
 
   parts.push(
     `<line class="chart-base" x1="${pad.left}" y1="${baseY.toFixed(1)}"` +
       ` x2="${(width - pad.right).toFixed(1)}" y2="${baseY.toFixed(1)}"/>`,
+  );
+
+  parts.push(
+    `<line class="area-crosshair" x1="0" y1="${pad.top}" x2="0" y2="${baseY.toFixed(1)}"` +
+      ` stroke="rgba(255, 255, 255, 0.14)" stroke-width="1" opacity="0"/>`,
   );
 
   if (pts.length > 0) {
@@ -245,20 +244,15 @@ export function areaChartSvg(opts: AreaChartOptions): string {
   }
 
   const hitWidth = bars.length > 1 ? plotWidth / (bars.length - 1) : plotWidth;
+  const xLabels: string[] = [];
   pts.forEach((pt, index) => {
     const [monthShort, yearPart] = pt.bar.label.split(' ');
     const axisLabel =
       monthShort === 'led' && yearPart ? `${monthShort} '${yearPart.slice(-2)}` : (monthShort ?? pt.bar.label);
-    const every = hitWidth < 46 ? 2 : 1;
-    if (index % every === 0 || index === pts.length - 1) {
-      parts.push(
-        `<text class="chart-axis" x="${pt.x.toFixed(1)}" y="${height - 8}"` +
-          ` text-anchor="middle">${escapeXml(axisLabel)}</text>`,
-      );
-    }
+    xLabels.push(`<span class="shadcn-x-label">${escapeXml(axisLabel)}</span>`);
     parts.push(
       `<circle class="area-dot" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4"` +
-        ` fill="${color}" stroke="#09090b" stroke-width="2" opacity="0"` +
+        ` fill="${color}" stroke="#171717" stroke-width="2" opacity="0"` +
         ` data-dot-idx="${index}"/>`,
     );
     const hx = Math.max(pad.left, pt.x - hitWidth / 2);
@@ -273,6 +267,8 @@ export function areaChartSvg(opts: AreaChartOptions): string {
   });
 
   parts.push('</svg>');
+  parts.push(`<div class="shadcn-x-axis">${xLabels.join('')}</div>`);
+  parts.push('</div>');
   return parts.join('\n');
 }
 

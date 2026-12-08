@@ -121,10 +121,12 @@ describe('barChartAscii', () => {
 
 describe('areaChartSvg', () => {
   it('renders a smooth monotone line and interactive hit targets', () => {
-    const svg = areaChartSvg({ bars, format, title: 'Fakturováno', color: '#3b82f6', id: 'czk' });
-    expect(svg.startsWith('<svg')).toBe(true);
-    expect(svg).toContain('class="area-line"');
-    expect(svg.match(/class="area-hit"/g)).toHaveLength(3);
-    expect(svg).toContain('<title>úno 2026: 50,00 Kč</title>');
+    const html = areaChartSvg({ bars, format, title: 'Fakturováno', color: '#3b82f6', id: 'czk' });
+    expect(html).toContain('<svg class="chart area-chart"');
+    expect(html).toContain('class="area-line"');
+    expect(html).toContain('class="area-crosshair"');
+    expect(html).toContain('class="shadcn-x-axis"');
+    expect(html.match(/class="area-hit"/g)).toHaveLength(3);
+    expect(html).toContain('<title>úno 2026: 50,00 Kč</title>');
   });
 });

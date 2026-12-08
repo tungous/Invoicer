@@ -438,8 +438,15 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 
 .chart-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
 .chart { display: block; width: 100%; height: auto; margin: 4px 0 8px; }
-.chart-grid { stroke: rgba(255, 255, 255, 0.06); stroke-dasharray: 2 4; stroke-width: 1; }
-.chart-base { stroke: rgba(255, 255, 255, 0.14); stroke-width: 1; }
+.shadcn-chart { width: 100%; margin-top: 8px; }
+.shadcn-chart .area-chart { margin: 0; }
+.shadcn-x-axis {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 10px 4px; font-size: 12px; font-family: var(--sans); color: var(--faint);
+}
+.shadcn-x-label { white-space: nowrap; }
+.chart-grid { stroke: rgba(255, 255, 255, 0.06); stroke-width: 1; }
+.chart-base { stroke: rgba(255, 255, 255, 0.12); stroke-width: 1; }
 .chart-bar {
   fill: #a1a1aa; fill-opacity: 0.72; rx: 3px; cursor: pointer;
   transition: fill-opacity 0.14s ease, fill 0.14s ease;
