@@ -2063,8 +2063,8 @@ ${problems}
   const aresMsg = document.getElementById('client_ares_msg');
   async function loadClientAres() {
     if (!aresBtn || !aresIco || !aresMsg) return;
-    const ico = aresIco.value.replace(/\s+/g, '');
-    if (!/^\d{8}$/.test(ico)) {
+    const ico = aresIco.value.replace(/\\s+/g, '');
+    if (!/^\\d{8}$/.test(ico)) {
       aresMsg.textContent = 'Zadejte platné 8místné IČO.';
       aresMsg.className = 'ares-msg err';
       aresMsg.hidden = false;
@@ -2091,7 +2091,7 @@ ${problems}
       if (nameEl && d.name) nameEl.value = d.name;
       if (dicEl) dicEl.value = d.dic || '';
       if (countryEl && d.country) countryEl.value = d.country;
-      if (addrEl && Array.isArray(d.address)) addrEl.value = d.address.join('\n');
+      if (addrEl && Array.isArray(d.address)) addrEl.value = d.address.join('\\n');
       aresMsg.textContent = 'Načteno z ARES: ' + d.name;
       aresMsg.className = 'ares-msg ok';
       aresMsg.hidden = false;
@@ -2338,8 +2338,8 @@ ${banner}
   var issuerAresMsg = document.getElementById('issuerAresMsg');
   function loadIssuerAres() {
     if (!issuerAresBtn || !issuerIco || !issuerAresMsg) return;
-    var ico = issuerIco.value.replace(/\s+/g, '');
-    if (!/^\d{8}$/.test(ico)) {
+    var ico = issuerIco.value.replace(/\\s+/g, '');
+    if (!/^\\d{8}$/.test(ico)) {
       issuerAresMsg.textContent = 'Zadejte platné 8místné IČO.';
       issuerAresMsg.className = 'ares-msg err';
       issuerAresMsg.hidden = false;
@@ -2364,7 +2364,7 @@ ${banner}
         var addrEl = document.getElementById('issuerAddress');
         if (nameEl && x.d.name) nameEl.value = x.d.name;
         if (legalEl && x.d.name) legalEl.value = x.d.name;
-        if (addrEl && Array.isArray(x.d.address)) addrEl.value = x.d.address.join('\n');
+        if (addrEl && Array.isArray(x.d.address)) addrEl.value = x.d.address.join('\\n');
         issuerAresMsg.textContent = 'Načteno z ARES: ' + x.d.name;
         issuerAresMsg.className = 'ares-msg ok';
         issuerAresMsg.hidden = false;
