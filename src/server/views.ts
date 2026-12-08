@@ -398,7 +398,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 .data-table th, .data-table td { padding: 10px 20px 10px 0; }
 .data-table th:last-child, .data-table td:last-child { padding-right: 0; }
 .data-table th.num + th:not(.num), .data-table td.num + td:not(.num) { padding-left: 16px; }
-.data-table .btn-group .button { height: 24px; min-height: 24px; padding: 0 9px; font-size: 11.5px; }
+.data-table .btn-group .button { height: 22px; min-height: 22px; padding: 0 8px; font-size: 11.5px; line-height: 1; }
 .ui-select { position: relative; width: 100%; }
 .ui-select-inline { width: auto; min-width: 148px; }
 .ui-select-trigger {
@@ -527,7 +527,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  min-height: 38px;
+  min-height: 40px;
   margin-bottom: 14px;
 }
 .data-table-toolbar .segmented { margin: 0; }
@@ -1748,12 +1748,6 @@ export interface ClientsView {
 export function clientsPage(view: ClientsView): string {
   const rows = view.clients
     .map((client) => {
-      const details = [
-        client.ico ? `IČO ${client.ico}` : '',
-        client.email ? client.email : '',
-      ]
-        .filter(Boolean)
-        .join(' · ');
       const newHref = `/invoices/new?client=${encodeURIComponent(client.name)}`;
       const repeatHref = `${newHref}&repeat=1`;
       const actions =
@@ -1761,8 +1755,8 @@ export function clientsPage(view: ClientsView): string {
           ? `<div class="btn-group"><a class="button" href="${h(newHref)}">Nová</a><a class="button" href="${h(repeatHref)}" title="Nová faktura s položkami z poslední faktury">Zopakovat</a></div>`
           : '';
       return (
-        `<tr><td><strong>${h(client.name)}</strong>` +
-        (details ? `<div class="dim" style="font-size:11.5px;line-height:1.3">${h(details)}</div>` : '') +
+        `<tr><td${client.email ? ` title="${h(client.email)}"` : ''}><strong>${h(client.name)}</strong>` +
+        (client.ico ? `<span class="dim mono" style="font-size:11.5px;margin-left:8px;">IČO ${h(client.ico)}</span>` : '') +
         `</td>` +
         `<td class="dim" style="font-size:12px">${
           client.address.length > 0 ? h(client.address.join(', ')) : '—'
