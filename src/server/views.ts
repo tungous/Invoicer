@@ -538,6 +538,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-height: 40px;
 }
 .page-head-controls .segmented { margin: 0; }
 .page-head + .panel,
