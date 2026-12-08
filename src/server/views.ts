@@ -905,11 +905,17 @@ export function layout(opts: LayoutOptions): string {
   const activeLabel = navItems.find((i) => i.key === opts.active)?.label ?? 'Přehled';
 
   const sidebarLinks = navItems
+    .filter((item) => item.key !== 'settings')
     .map(
       (item) =>
         `<a href="${item.href}" class="sidebar-link${item.key === opts.active ? ' active' : ''}" title="${item.label}">${RAIL_ICON[item.key] ?? ''}<span>${item.label}</span></a>`,
     )
     .join('');
+
+  const settingsSidebar =
+    opts.writable === true
+      ? `<a href="/settings" class="sidebar-link${opts.active === 'settings' ? ' active' : ''}" title="Nastavení">${RAIL_ICON.settings}<span>Nastavení</span></a>`
+      : '';
 
   const logoutSidebar =
     opts.authenticated === true
@@ -955,7 +961,7 @@ try { if (localStorage.getItem('invoicer_sidebar') === 'collapsed') document.bod
       <span class="sidebar-brand-text">${APP_NAME}</span>
     </a>
     <nav class="sidebar-nav">${sidebarLinks}</nav>
-    ${logoutSidebar ? `<div class="sidebar-footer">${logoutSidebar}</div>` : ''}
+    ${settingsSidebar || logoutSidebar ? `<div class="sidebar-footer">${settingsSidebar}${logoutSidebar}</div>` : ''}
   </aside>
   <div class="main">
     <header class="topbar">
