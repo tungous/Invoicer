@@ -200,7 +200,12 @@ function extractClient(text: string, filename: string, issuerIco?: string): { cl
     const window = lines.slice(buyerIdx, buyerIdx + 8);
     for (const rawLine of window) {
       const cols = splitColumns(rawLine);
-      const cell = isRightColumn && cols.length >= 2 ? cols[cols.length - 1]! : cols[0] ?? stripFrameChars(rawLine);
+      const cell =
+        isRightColumn && cols.length >= 2
+          ? cols[cols.length - 1]!
+          : cols.length > 0
+            ? cols.join(' ')
+            : stripFrameChars(rawLine);
       if (!cell) continue;
 
       if (!clientName) {

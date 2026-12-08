@@ -2071,59 +2071,17 @@ ${problems}
       closePopup();
     }
   });
-
-  const aresBtn = document.getElementById('client_ares_btn');
-  const aresIco = document.getElementById('client_ico');
-  const aresMsg = document.getElementById('client_ares_msg');
-  async function loadClientAres() {
-    if (!aresBtn || !aresIco || !aresMsg) return;
-    const ico = aresIco.value.replace(/\\s+/g, '');
-    if (!/^\\d{8}$/.test(ico)) {
-      aresMsg.textContent = 'Zadejte platné 8místné IČO.';
-      aresMsg.className = 'ares-msg err';
-      aresMsg.hidden = false;
-      return;
-    }
-    const origLabel = aresBtn.textContent;
-    aresBtn.disabled = true;
-    aresBtn.textContent = 'Načítám…';
-    aresMsg.hidden = true;
-    try {
-      const r = await fetch('/api/ares/' + encodeURIComponent(ico));
-      const d = await r.json();
-      if (!r.ok) {
-        aresMsg.textContent = d.error || 'Subjekt nebyl v ARES nalezen.';
-        aresMsg.className = 'ares-msg err';
-        aresMsg.hidden = false;
-        return;
-      }
-      const nameEl = document.getElementById('client_name');
-      const dicEl = document.getElementById('client_dic');
-      const countryEl = document.getElementById('client_country');
-      const addrEl = document.getElementById('client_address');
-      aresIco.value = d.ico || ico;
-      if (nameEl && d.name) nameEl.value = d.name;
-      if (dicEl) dicEl.value = d.dic || '';
-      if (countryEl && d.country) countryEl.value = d.country;
-      if (addrEl && Array.isArray(d.address)) addrEl.value = d.address.join('\\n');
-      aresMsg.textContent = 'Načteno z ARES: ' + d.name;
-      aresMsg.className = 'ares-msg ok';
-      aresMsg.hidden = false;
-    } catch {
-      aresMsg.textContent = 'Nepodařilo se spojit s registrem ARES.';
-      aresMsg.className = 'ares-msg err';
-      aresMsg.hidden = false;
-    } finally {
-      aresBtn.disabled = false;
-      aresBtn.textContent = origLabel;
-    }
-  }
-  if (aresBtn) aresBtn.addEventListener('click', loadClientAres);
-  if (aresIco) aresIco.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); loadClientAres(); }
-  });
 })();
-</script>`;
+</script>
+${aresLookupScript({
+  btnId: 'client_ares_btn',
+  icoId: 'client_ico',
+  msgId: 'client_ares_msg',
+  nameIds: ['client_name'],
+  dicId: 'client_dic',
+  countryId: 'client_country',
+  addrId: 'client_address',
+})}`;
 
   return layout({
     title: `${APP_NAME} · ${editing ? `Upravit ${number}` : 'Nová faktura'}`,
@@ -2346,59 +2304,15 @@ ${banner}
   wireUpload('tplUpload', 'templateFile', 'tplUploadMsg');
   wireUpload('fontUpload', 'templateFontFile', 'fontUploadMsg');
   wireUpload('logoUpload', 'templateLogoFile', 'logoUploadMsg');
-
-  var issuerAresBtn = document.getElementById('issuerAresBtn');
-  var issuerIco = document.getElementById('ico');
-  var issuerAresMsg = document.getElementById('issuerAresMsg');
-  function loadIssuerAres() {
-    if (!issuerAresBtn || !issuerIco || !issuerAresMsg) return;
-    var ico = issuerIco.value.replace(/\\s+/g, '');
-    if (!/^\\d{8}$/.test(ico)) {
-      issuerAresMsg.textContent = 'Zadejte platné 8místné IČO.';
-      issuerAresMsg.className = 'ares-msg err';
-      issuerAresMsg.hidden = false;
-      return;
-    }
-    var orig = issuerAresBtn.textContent;
-    issuerAresBtn.disabled = true;
-    issuerAresBtn.textContent = 'Načítám…';
-    issuerAresMsg.hidden = true;
-    fetch('/api/ares/' + encodeURIComponent(ico))
-      .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
-      .then(function(x) {
-        if (!x.ok) {
-          issuerAresMsg.textContent = x.d.error || 'Subjekt nebyl v ARES nalezen.';
-          issuerAresMsg.className = 'ares-msg err';
-          issuerAresMsg.hidden = false;
-          return;
-        }
-        issuerIco.value = x.d.ico || ico;
-        var nameEl = document.getElementById('issuerName');
-        var legalEl = document.getElementById('legalName');
-        var addrEl = document.getElementById('issuerAddress');
-        if (nameEl && x.d.name) nameEl.value = x.d.name;
-        if (legalEl && x.d.name) legalEl.value = x.d.name;
-        if (addrEl && Array.isArray(x.d.address)) addrEl.value = x.d.address.join('\\n');
-        issuerAresMsg.textContent = 'Načteno z ARES: ' + x.d.name;
-        issuerAresMsg.className = 'ares-msg ok';
-        issuerAresMsg.hidden = false;
-      })
-      .catch(function() {
-        issuerAresMsg.textContent = 'Nepodařilo se spojit s registrem ARES.';
-        issuerAresMsg.className = 'ares-msg err';
-        issuerAresMsg.hidden = false;
-      })
-      .finally(function() {
-        issuerAresBtn.disabled = false;
-        issuerAresBtn.textContent = orig;
-      });
-  }
-  if (issuerAresBtn) issuerAresBtn.addEventListener('click', loadIssuerAres);
-  if (issuerIco) issuerIco.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') { e.preventDefault(); loadIssuerAres(); }
-  });
 })();
-</script>`;
+</script>
+${aresLookupScript({
+  btnId: 'issuerAresBtn',
+  icoId: 'ico',
+  msgId: 'issuerAresMsg',
+  nameIds: ['issuerName', 'legalName'],
+  addrId: 'issuerAddress',
+})}`;
 
   return layout({
     title: `${view.mark} · Nastavení`,
@@ -2542,6 +2456,57 @@ export function loginPage(opts: { error?: string; next?: string; username?: stri
   </div>
 </body>
 </html>`;
+}
+
+function aresLookupScript(opts: {
+  btnId: string;
+  icoId: string;
+  msgId: string;
+  nameIds: string[];
+  dicId?: string;
+  countryId?: string;
+  addrId: string;
+}): string {
+  return `<script>
+(function() {
+  var btn = document.getElementById(${JSON.stringify(opts.btnId)});
+  var icoEl = document.getElementById(${JSON.stringify(opts.icoId)});
+  var msgEl = document.getElementById(${JSON.stringify(opts.msgId)});
+  if (!btn || !icoEl || !msgEl) return;
+  function show(text, cls) {
+    msgEl.textContent = text;
+    msgEl.className = 'ares-msg ' + cls;
+    msgEl.hidden = false;
+  }
+  function load() {
+    var ico = icoEl.value.replace(/\\s+/g, '');
+    if (!/^\\d{8}$/.test(ico)) return show('Zadejte platné 8místné IČO.', 'err');
+    var orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Načítám…';
+    msgEl.hidden = true;
+    fetch('/api/ares/' + encodeURIComponent(ico))
+      .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
+      .then(function(x) {
+        if (!x.ok) return show(x.d.error || 'Subjekt nebyl v ARES nalezen.', 'err');
+        icoEl.value = x.d.ico || ico;
+        ${JSON.stringify(opts.nameIds)}.forEach(function(id) {
+          var el = document.getElementById(id);
+          if (el && x.d.name) el.value = x.d.name;
+        });
+        ${opts.dicId ? `var dicEl = document.getElementById(${JSON.stringify(opts.dicId)}); if (dicEl) dicEl.value = x.d.dic || '';` : ''}
+        ${opts.countryId ? `var cEl = document.getElementById(${JSON.stringify(opts.countryId)}); if (cEl && x.d.country) cEl.value = x.d.country;` : ''}
+        var addrEl = document.getElementById(${JSON.stringify(opts.addrId)});
+        if (addrEl && Array.isArray(x.d.address)) addrEl.value = x.d.address.join('\\n');
+        show('Načteno z ARES: ' + x.d.name, 'ok');
+      })
+      .catch(function() { show('Nepodařilo se spojit s registrem ARES.', 'err'); })
+      .finally(function() { btn.disabled = false; btn.textContent = orig; });
+  }
+  btn.addEventListener('click', load);
+  icoEl.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); load(); } });
+})();
+</script>`;
 }
 
 export interface ImportView {
@@ -2797,10 +2762,14 @@ export function importPage(view: ImportView): string {
           return;
         }
         if (data.errors && data.errors.length > 0) {
-          var failedNames = {};
-          data.errors.forEach(function(err) { failedNames[err.filename] = err.error; });
-          rows = rows.filter(function(r) { return Boolean(failedNames[r.filename]); });
-          rows.forEach(function(r) { r.warnings = [failedNames[r.filename]]; });
+          var failedByIdx = {};
+          data.errors.forEach(function(err) { failedByIdx[err.index] = err.error; });
+          rows = rows.filter(function(_, idx) { return Boolean(failedByIdx[idx]); });
+          var nextIdx = 0;
+          Object.keys(failedByIdx).sort(function(a, b) { return Number(a) - Number(b); }).forEach(function(k) {
+            if (rows[nextIdx]) rows[nextIdx].warnings = [failedByIdx[k]];
+            nextIdx++;
+          });
           renderRows();
           if (importError) {
             importError.textContent = 'Importováno ' + (data.imported ? data.imported.length : 0) + ', chyby u ' + data.errors.length + ' položek.';

@@ -742,15 +742,16 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     }
 
     const imported: Array<{ number: string; client: string; total: string }> = [];
-    const errors: Array<{ filename: string; error: string }> = [];
+    const errors: Array<{ index: number; filename: string; error: string }> = [];
 
     await serial(async () => {
-      for (const row of items) {
+      for (let index = 0; index < items.length; index++) {
+        const row = items[index]!;
         const filename = String(row.filename ?? 'faktura.pdf');
         try {
           const issued = String(row.issued ?? '').trim();
           const clientName = String(row.clientName ?? '').trim();
-          const amount = String(row.amount ?? '').trim().replace(',', '.');
+          const amount = String(row.amount ?? '').trim().replace(/[\s\u00a0]+/g, '').replace(',', '.');
           const currency = (String(row.currency ?? activeStore.profile.defaults.currency).trim() || 'CZK').toUpperCase();
           const description = String(row.description ?? '').trim() || `Importováno z ${filename}`;
           const status = row.status === 'sent' || row.status === 'draft' || row.status === 'overdue' ? row.status : 'paid';
@@ -789,7 +790,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
           });
           imported.push({ number: res.number, client: clientName, total: res.total });
         } catch (err) {
-          errors.push({ filename, error: (err as Error).message });
+          errors.push({ index, filename, error: (err as Error).message });
         }
       }
     });
