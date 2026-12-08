@@ -395,9 +395,10 @@ tr:last-child td { border-bottom: 0; }
 tbody tr { transition: background-color 0.12s ease; }
 .panel table:not(.items) tbody tr:hover td { background: rgba(255, 255, 255, 0.02); }
 td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.data-table th, .data-table td { padding: 11px 20px 11px 0; }
+.data-table th, .data-table td { padding: 10px 20px 10px 0; }
 .data-table th:last-child, .data-table td:last-child { padding-right: 0; }
 .data-table th.num + th:not(.num), .data-table td.num + td:not(.num) { padding-left: 16px; }
+.data-table .btn-group .button { height: 24px; min-height: 24px; padding: 0 9px; font-size: 11.5px; }
 .ui-select { position: relative; width: 100%; }
 .ui-select-inline { width: auto; min-width: 148px; }
 .ui-select-trigger {
@@ -526,6 +527,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  min-height: 38px;
   margin-bottom: 14px;
 }
 .data-table-toolbar .segmented { margin: 0; }
@@ -1760,10 +1762,10 @@ export function clientsPage(view: ClientsView): string {
           : '';
       return (
         `<tr><td><strong>${h(client.name)}</strong>` +
-        (details ? `<div class="dim" style="font-size:12px">${h(details)}</div>` : '') +
+        (details ? `<div class="dim" style="font-size:11.5px;line-height:1.3">${h(details)}</div>` : '') +
         `</td>` +
         `<td class="dim" style="font-size:12px">${
-          client.address.length > 0 ? client.address.map((line) => h(line)).join('<br>') : '—'
+          client.address.length > 0 ? h(client.address.join(', ')) : '—'
         }</td>` +
         `<td class="num">${client.count}</td>` +
         `<td class="nowrap dim"><a class="mono" href="/invoices/${h(client.lastNumber)}">${h(formatDate(client.lastIssued, 'cs'))}</a></td>` +
