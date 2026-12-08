@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { DEMO_PROFILE } from '../core/demo';
+import { parseProfile } from '../core/profile';
+import { parseInvoice } from '../core/schema';
+import { invoicePdf } from '../render/pdf';
 import { extractPdfText, parseInvoiceText } from './pdf-import';
 
 describe('parseInvoiceText', () => {
@@ -78,5 +82,28 @@ describe('extractPdfText', () => {
     expect(parsed.issued).toBe('2026-04-15');
     expect(parsed.amount).toBe('18500.00');
     expect(parsed.currency).toBe('CZK');
+  });
+
+  it('extracts two-column Odběratel and Czech Kč total from Invoicer sheet PDF', async () => {
+    const profile = parseProfile(DEMO_PROFILE);
+    const inv = parseInvoice({
+      number: '2026-0002',
+      issued: '2026-10-30',
+      due: '2026-11-13',
+      client: { name: 'STINK CZ s.r.o.', ico: '04285565', address: ['Voršilská 130/10', '110 00 Praha 1'] },
+      items: [{ description: '1AC na Slavíček MV', qty: '1', unit_price: '3000' }],
+    });
+    const pdf = await invoicePdf(inv, profile);
+    const text = await extractPdfText(pdf.bytes);
+    const parsed = parseInvoiceText(text, '2026-0002 - STINK CZ s.r.o..pdf', { issuerIco: profile.issuer.ico });
+
+    expect(parsed.issued).toBe('2026-10-30');
+    expect(parsed.due).toBe('2026-11-13');
+    expect(parsed.originalNumber).toBe('2026-0002');
+    expect(parsed.clientName).toBe('STINK CZ s.r.o.');
+    expect(parsed.clientIco).toBe('04285565');
+    expect(parsed.amount).toBe('3000.00');
+    expect(parsed.currency).toBe('CZK');
+    expect(parsed.warnings).toEqual([]);
   });
 });

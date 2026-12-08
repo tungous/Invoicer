@@ -17,11 +17,14 @@ export interface ParsedImportedInvoice {
 
 interface TextItemLike {
   str?: string;
+  width?: number;
   transform?: number[];
 }
 
 /**
  * Extract readable text lines from a digital PDF using lazy-loaded pdfjs-dist.
+ * Uses x-position + glyph width to avoid splitting accented characters into separate words,
+ * and marks wide column gaps with double spaces so two-column layouts stay distinguishable.
  */
 export async function extractPdfText(bytes: Uint8Array): Promise<string> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -36,21 +39,39 @@ export async function extractPdfText(bytes: Uint8Array): Promise<string> {
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p);
       const content = await page.getTextContent();
-      const rows = new Map<number, Array<{ x: number; str: string }>>();
+      const rows = new Map<number, Array<{ x: number; w: number; fs: number; str: string }>>();
       for (const raw of content.items as TextItemLike[]) {
         const str = raw.str ?? '';
         if (!str.trim()) continue;
         const t = raw.transform ?? [1, 0, 0, 1, 0, 0];
         const x = Number(t[4] ?? 0);
+        const fs = Math.max(6, Math.hypot(Number(t[0] ?? 10), Number(t[1] ?? 0)));
+        const w = Number(raw.width ?? 0);
         const y = Math.round(Number(t[5] ?? 0) / 3) * 3;
         const list = rows.get(y) ?? [];
-        list.push({ x, str });
+        list.push({ x, w, fs, str });
         rows.set(y, list);
       }
       const sortedYs = [...rows.keys()].sort((a, b) => b - a);
       const lines = sortedYs.map((y) => {
         const items = rows.get(y)!.sort((a, b) => a.x - b.x);
-        return items.map((i) => i.str).join(' ').replace(/\s+/g, ' ').trim();
+        let line = '';
+        let prevEnd = 0;
+        let hasPrev = false;
+        for (const item of items) {
+          if (hasPrev) {
+            const gap = item.x - prevEnd;
+            if (gap >= item.fs * 2.2) {
+              line += '   ';
+            } else if (gap >= item.fs * 0.22) {
+              line += ' ';
+            }
+          }
+          line += item.str;
+          prevEnd = item.x + item.w;
+          hasPrev = true;
+        }
+        return line.trim();
       });
       pages.push(lines.join('\n'));
     }
@@ -88,7 +109,7 @@ function normalizeAmount(raw: string): string | null {
 function extractAmountAndCurrency(text: string): { amount: string; currency: string } {
   const lines = text.split(/\r?\n/);
   const priorityPattern = /(celkem\s*k\s*úhradě|celkem|k\s*úhradě|total\s*due|total|cena)/i;
-  const moneyPattern = /(\d{1,3}(?:[\s\u00a0]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(Kč|CZK|EUR|€|USD|\$)/gi;
+  const moneyPattern = /(\d{1,3}(?:[\s\u00a0]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(K\s*č|CZK|EUR|€|USD|\$)/gi;
 
   const candidates: Array<{ amount: string; value: number; currency: string; priority: number }> = [];
   for (const line of lines) {
@@ -96,7 +117,7 @@ function extractAmountAndCurrency(text: string): { amount: string; currency: str
     for (const match of line.matchAll(moneyPattern)) {
       const amount = normalizeAmount(match[1]!);
       if (!amount) continue;
-      const curRaw = match[2]!.toUpperCase();
+      const curRaw = match[2]!.replace(/\s+/g, '').toUpperCase();
       const currency = curRaw === 'KČ' ? 'CZK' : curRaw === '€' ? 'EUR' : curRaw === '$' ? 'USD' : curRaw;
       candidates.push({
         amount,
@@ -154,25 +175,44 @@ function extractNumberAndVs(text: string): { originalNumber: string; variableSym
   return { originalNumber, variableSymbol };
 }
 
-function extractClient(text: string, issuerIco?: string): { clientName: string; clientIco: string } {
+function stripFrameChars(line: string): string {
+  return line.replace(/^[|+\s-]+|[|+\s-]+$/g, '').trim();
+}
+
+function splitColumns(line: string): string[] {
+  return stripFrameChars(line)
+    .split(/\s{3,}/)
+    .map((c) => stripFrameChars(c))
+    .filter(Boolean);
+}
+
+function extractClient(text: string, filename: string, issuerIco?: string): { clientName: string; clientIco: string } {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   let clientName = '';
   let clientIco = '';
 
   const buyerIdx = lines.findIndex((l) => /\b(odběratel|customer|client|bill\s*to)\b/i.test(l));
   if (buyerIdx >= 0) {
+    const headerCols = splitColumns(lines[buyerIdx]!);
+    const buyerColIdx = headerCols.findIndex((c) => /\b(odběratel|customer|client|bill\s*to)\b/i.test(c));
+    const isRightColumn = headerCols.length >= 2 && buyerColIdx === headerCols.length - 1;
+
     const window = lines.slice(buyerIdx, buyerIdx + 8);
-    for (const l of window) {
+    for (const rawLine of window) {
+      const cols = splitColumns(rawLine);
+      const cell = isRightColumn && cols.length >= 2 ? cols[cols.length - 1]! : cols[0] ?? stripFrameChars(rawLine);
+      if (!cell) continue;
+
       if (!clientName) {
-        const nameMatch = l.match(/(?:jméno|název|firma|name)\s*[:]?\s*(.+)$/i);
+        const nameMatch = cell.match(/(?:jméno|název|firma|name)\s*[:]?\s*(.+)$/i);
         if (nameMatch?.[1]?.trim()) {
           clientName = nameMatch[1].trim();
-        } else if (!/\b(odběratel|customer|client|ičo|dič|adresa|address)\b/i.test(l) && l.length >= 2) {
-          clientName = l;
+        } else if (!/\b(odběratel|dodavatel|customer|client|ičo|dič|adresa|address)\b/i.test(cell) && cell.length >= 2) {
+          clientName = cell;
         }
       }
       if (!clientIco) {
-        const icoMatch = l.match(/\b(\d{8})\b/);
+        const icoMatch = cell.match(/\b(\d{8})\b/);
         if (icoMatch && icoMatch[1] !== issuerIco) {
           clientIco = icoMatch[1]!;
         }
@@ -186,6 +226,14 @@ function extractClient(text: string, issuerIco?: string): { clientName: string; 
         clientIco = m[1]!;
         break;
       }
+    }
+  }
+
+  if (!clientName) {
+    const base = basename(filename).replace(/\.pdf$/i, '').trim();
+    const fileMatch = base.match(/^\d{4}-\d{4,}[CP]?\s*-\s*(.+)$/);
+    if (fileMatch?.[1]?.trim()) {
+      clientName = fileMatch[1].trim();
     }
   }
 
@@ -203,7 +251,7 @@ export function parseInvoiceText(
   const { issued, due } = extractDates(text);
   const { amount, currency } = extractAmountAndCurrency(text);
   const { originalNumber, variableSymbol } = extractNumberAndVs(text);
-  const { clientName, clientIco } = extractClient(text, opts.issuerIco);
+  const { clientName, clientIco } = extractClient(text, filename, opts.issuerIco);
 
   const base = basename(filename).replace(/\.pdf$/i, '').trim() || 'faktura';
   const warnings: string[] = [];
