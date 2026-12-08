@@ -80,7 +80,7 @@ cp -R "$ROOT/node_modules" "$APP_RES/node_modules"
 if [ -n "${NODE_BINARY:-}" ] && [ -x "$NODE_BINARY" ]; then
   mkdir -p "$RES/runtime"
   cp "$NODE_BINARY" "$RES/runtime/node"
-  chmod +x "$RES/runtime/node"
+  chmod 755 "$RES/runtime/node"
 fi
 
 echo "==> Ad-hoc signing Invoicer.app"
