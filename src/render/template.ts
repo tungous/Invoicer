@@ -4,7 +4,7 @@ import { formatDate } from '../core/dates';
 import { labelsFor } from '../core/labels';
 import { dec, decToFixed, decToMinor, formatMinor, fromMinor, localeFor } from '../core/money';
 import { variableSymbol } from '../core/numbering';
-import { paymentOf, type LoadedProfile, type Profile } from '../core/profile';
+import { paymentOf, type LoadedProfile } from '../core/profile';
 import type { Invoice } from '../core/schema';
 import { computeTotals } from '../core/totals';
 import { buildSpaydString, generateQrDataUri } from '../export/spayd';

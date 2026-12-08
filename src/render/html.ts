@@ -10,7 +10,7 @@
  * hierarchy comes from weight, case and the rules, never from grey.
  */
 
-import { rowText, type Glyph, type Row } from '../layout/box';
+import { rowText, type Glyph } from '../layout/box';
 import { A4, type Metrics } from '../layout/metrics';
 import type { SheetLogo, SheetPage, SheetQrPayment } from '../layout/sheet';
 import type { PrintSettings } from '../core/profile';

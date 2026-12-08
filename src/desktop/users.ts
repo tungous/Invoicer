@@ -25,7 +25,7 @@ export class DesktopUserRegistry {
   private readonly usersFile: string;
   private readonly usersRoot: string;
 
-  constructor(private readonly homeDir: string) {
+  constructor(homeDir: string) {
     mkdirSync(homeDir, { recursive: true });
     this.usersRoot = join(homeDir, 'users');
     mkdirSync(this.usersRoot, { recursive: true });

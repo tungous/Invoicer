@@ -2081,12 +2081,6 @@ const CREATABLE_STATUSES = ['draft', 'sent', 'paid'];
  */
 export function newInvoicePage(view: NewInvoiceView): string {
   const v = (name: string) => h(view.values[name] ?? '');
-  const chosen = (name: string, option: string) =>
-    (view.values[name] ?? '') === option ? ' selected' : '';
-  const choices = (name: string, pairs: readonly (readonly [string, string])[]) =>
-    pairs
-      .map(([value, label]) => `<option value="${h(value)}"${chosen(name, value)}>${h(label)}</option>`)
-      .join('');
 
   const editing = view.mode === 'edit';
   const number = view.number ?? view.nextNumber;

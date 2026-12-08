@@ -6,9 +6,13 @@ An invoice service and web dashboard for a Czech OSVČ (non-VAT payer): **clean 
 
 ## Screenshots
 
-| Invoices | Invoice Detail & SPAYD QR |
+| Invoices & Accountant Export | Invoice Detail & SPAYD QR |
 | --- | --- |
 | ![Invoices](docs/screenshots/invoices.png) | ![Invoice Detail](docs/screenshots/detail.png) |
+
+| Live Split-Screen Editor | |
+| --- | --- |
+| ![Live Split-Screen Editor](docs/screenshots/editor.png) | |
 
 ## macOS Desktop App
 

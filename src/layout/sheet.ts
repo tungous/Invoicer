@@ -16,7 +16,6 @@ import {
   compose,
   dashesRow,
   frameRule,
-  glyphs,
   placeCells,
   rowText,
   titleRule,
