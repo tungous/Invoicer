@@ -2728,8 +2728,11 @@ export function importPage(view: ImportView): string {
             warnings: [data.error || 'Nepodařilo se přečíst PDF.']
           });
         } else {
-          data.status = 'paid';
-          rows.push(data);
+          var list = Array.isArray(data.items) ? data.items : [data];
+          list.forEach(function(item) {
+            item.status = 'paid';
+            rows.push(item);
+          });
         }
       } catch (e) {
         rows.push({

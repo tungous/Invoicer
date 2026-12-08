@@ -38,7 +38,7 @@ import {
   type Store,
 } from '../invoice/store';
 import { draftInvoice } from '../invoice/draft';
-import { extractPdfText, parseInvoiceText } from '../invoice/pdf-import';
+import { extractPdfPages, parseInvoicePdfPages } from '../invoice/pdf-import';
 import {
   deleteInvoice,
   setInvoiceStatus,
@@ -714,11 +714,11 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     }
     try {
       const bytes = Buffer.from(b64, 'base64');
-      const text = await extractPdfText(new Uint8Array(bytes));
-      const parsed = parseInvoiceText(text, filename, {
+      const pages = await extractPdfPages(new Uint8Array(bytes));
+      const items = parseInvoicePdfPages(pages, filename, {
         ...(activeStore.profile.issuer.ico ? { issuerIco: activeStore.profile.issuer.ico } : {}),
       });
-      return reply.send(parsed);
+      return reply.send({ items });
     } catch (err) {
       return reply.code(400).send({
         error: `Nepodařilo se přečíst PDF (${filename}): ${(err as Error).message}`,

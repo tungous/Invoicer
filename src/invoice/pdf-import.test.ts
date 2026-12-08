@@ -4,7 +4,7 @@ import { DEMO_PROFILE } from '../core/demo';
 import { parseProfile } from '../core/profile';
 import { parseInvoice } from '../core/schema';
 import { invoicePdf } from '../render/pdf';
-import { extractPdfText, parseInvoiceText } from './pdf-import';
+import { extractPdfText, parseInvoicePdfPages, parseInvoiceText } from './pdf-import';
 
 describe('parseInvoiceText', () => {
   it('extracts date, total, currency, invoice number, and client from Czech invoice text', () => {
@@ -105,5 +105,52 @@ describe('extractPdfText', () => {
     expect(parsed.amount).toBe('3000.00');
     expect(parsed.currency).toBe('CZK');
     expect(parsed.warnings).toEqual([]);
+  });
+
+  it('splits multi-page Vyfakturuj.cz PDFs into separate invoices and parses right-column consumers', () => {
+    const page1 = [
+      'Faktura č. 20260001',
+      'Dodavatel   Odběratel',
+      'Thanh Tung Mai   Phan Anh Pham',
+      'IČO: 19279906',
+      'Datum vystavení: 21.10.2026',
+      'Variabilní symbol: 420260001',
+      'Celkem k úhradě: 547,00 Kč',
+    ].join('\n');
+    const page2 = [
+      'Faktura č. 20260002',
+      'Dodavatel   Odběratel',
+      'Thanh Tung Mai   Karel Novák',
+      'IČO: 19279906',
+      'Datum vystavení: 22.10.2026',
+      'Variabilní symbol: 420260002',
+      'Celkem k úhradě: 1\u202f094,00 Kč',
+    ].join('\n');
+
+    const items = parseInvoicePdfPages([page1, page2], 'Vyfakturuj.cz_export.pdf', {
+      issuerIco: '19279906',
+    });
+
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      originalNumber: '20260001',
+      variableSymbol: '420260001',
+      issued: '2026-10-21',
+      clientName: 'Phan Anh Pham',
+      clientIco: '',
+      amount: '547.00',
+      currency: 'CZK',
+      warnings: [],
+    });
+    expect(items[1]).toMatchObject({
+      originalNumber: '20260002',
+      variableSymbol: '420260002',
+      issued: '2026-10-22',
+      clientName: 'Karel Novák',
+      clientIco: '',
+      amount: '1094.00',
+      currency: 'CZK',
+      warnings: [],
+    });
   });
 });

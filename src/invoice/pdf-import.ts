@@ -22,11 +22,11 @@ interface TextItemLike {
 }
 
 /**
- * Extract readable text lines from a digital PDF using lazy-loaded pdfjs-dist.
+ * Extract readable text lines per page from a digital PDF using lazy-loaded pdfjs-dist.
  * Uses x-position + glyph width to avoid splitting accented characters into separate words,
- * and marks wide column gaps with double spaces so two-column layouts stay distinguishable.
+ * and marks wide column gaps with triple spaces so two-column layouts stay distinguishable.
  */
-export async function extractPdfText(bytes: Uint8Array): Promise<string> {
+export async function extractPdfPages(bytes: Uint8Array): Promise<string[]> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const loadingTask = pdfjs.getDocument({
     data: bytes,
@@ -75,10 +75,15 @@ export async function extractPdfText(bytes: Uint8Array): Promise<string> {
       });
       pages.push(lines.join('\n'));
     }
-    return pages.join('\n\n');
+    return pages;
   } finally {
     await loadingTask.destroy();
   }
+}
+
+export async function extractPdfText(bytes: Uint8Array): Promise<string> {
+  const pages = await extractPdfPages(bytes);
+  return pages.join('\n\n');
 }
 
 function toIsoDate(raw: string): string | null {
@@ -200,6 +205,7 @@ function extractClient(text: string, filename: string, issuerIco?: string): { cl
     const window = lines.slice(buyerIdx, buyerIdx + 8);
     for (const rawLine of window) {
       const cols = splitColumns(rawLine);
+      if (isRightColumn && cols.length < 2) continue;
       const cell =
         isRightColumn && cols.length >= 2
           ? cols[cols.length - 1]!
@@ -225,7 +231,7 @@ function extractClient(text: string, filename: string, issuerIco?: string): { cl
     }
   }
 
-  if (!clientIco) {
+  if (!clientIco && !lines.some((l) => /\bdodavatel\b/i.test(l) && /\bodběratel\b/i.test(l))) {
     for (const m of text.matchAll(/\bičo\s*[:]?\s*(\d{8})\b/gi)) {
       if (m[1] !== issuerIco) {
         clientIco = m[1]!;
@@ -277,4 +283,27 @@ export function parseInvoiceText(
     description: `Importováno z ${base}`,
     warnings,
   };
+}
+
+/**
+ * Parse a multi-page PDF into 1 invoice if it's a single multi-page document,
+ * or N invoices if multiple pages each contain their own invoice (e.g. Vyfakturuj batch exports).
+ */
+export function parseInvoicePdfPages(
+  pages: readonly string[],
+  filename = 'faktura.pdf',
+  opts: { issuerIco?: string } = {},
+): ParsedImportedInvoice[] {
+  if (pages.length <= 1) {
+    return [parseInvoiceText(pages[0] ?? '', filename, opts)];
+  }
+  const perPage = pages.map((p, idx) =>
+    parseInvoiceText(p, `${basename(filename)} (str. ${idx + 1})`, opts),
+  );
+  const distinctNumbers = new Set(perPage.map((p) => p.originalNumber).filter(Boolean));
+  const pagesWithTotals = perPage.filter((p) => Boolean(p.amount) && Boolean(p.issued)).length;
+  if (distinctNumbers.size >= 2 || pagesWithTotals >= 2) {
+    return perPage.filter((p) => Boolean(p.issued) || Boolean(p.amount) || Boolean(p.clientName));
+  }
+  return [parseInvoiceText(pages.join('\n\n'), filename, opts)];
 }
