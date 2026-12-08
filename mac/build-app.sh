@@ -24,21 +24,32 @@ swiftc -O \
 cp "$ROOT/mac/InvoicerApp/Info.plist" "$CONTENTS/Info.plist"
 
 if command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1 && [ -f "$ROOT/invoicer-logo.png" ]; then
+  ICON_SRC="$OUT_DIR/invoicer-logo-inverted.png"
+  swift -e '
+import Cocoa
+let src = URL(fileURLWithPath: CommandLine.arguments[1])
+let dst = URL(fileURLWithPath: CommandLine.arguments[2])
+if let ci = CIImage(contentsOf: src),
+   let inv = CIFilter(name: "CIColorInvert", parameters: [kCIInputImageKey: ci])?.outputImage {
+  let rep = NSBitmapImageRep(ciImage: inv)
+  try? rep.representation(using: .png, properties: [:])?.write(to: dst)
+}
+' "$ROOT/invoicer-logo.png" "$ICON_SRC" || cp "$ROOT/invoicer-logo.png" "$ICON_SRC"
   ICONSET="$OUT_DIR/Invoicer.iconset"
   rm -rf "$ICONSET"
   mkdir -p "$ICONSET"
-  sips -s format png -z 16 16     "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_16x16.png" >/dev/null
-  sips -s format png -z 32 32     "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
-  sips -s format png -z 32 32     "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_32x32.png" >/dev/null
-  sips -s format png -z 64 64     "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_32x32@2x.png" >/dev/null
-  sips -s format png -z 128 128   "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_128x128.png" >/dev/null
-  sips -s format png -z 256 256   "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
-  sips -s format png -z 256 256   "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_256x256.png" >/dev/null
-  sips -s format png -z 512 512   "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
-  sips -s format png -z 512 512   "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_512x512.png" >/dev/null
-  sips -s format png -z 1024 1024 "$ROOT/invoicer-logo.png" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
+  sips -s format png -z 16 16     "$ICON_SRC" --out "$ICONSET/icon_16x16.png" >/dev/null
+  sips -s format png -z 32 32     "$ICON_SRC" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
+  sips -s format png -z 32 32     "$ICON_SRC" --out "$ICONSET/icon_32x32.png" >/dev/null
+  sips -s format png -z 64 64     "$ICON_SRC" --out "$ICONSET/icon_32x32@2x.png" >/dev/null
+  sips -s format png -z 128 128   "$ICON_SRC" --out "$ICONSET/icon_128x128.png" >/dev/null
+  sips -s format png -z 256 256   "$ICON_SRC" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
+  sips -s format png -z 256 256   "$ICON_SRC" --out "$ICONSET/icon_256x256.png" >/dev/null
+  sips -s format png -z 512 512   "$ICON_SRC" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
+  sips -s format png -z 512 512   "$ICON_SRC" --out "$ICONSET/icon_512x512.png" >/dev/null
+  sips -s format png -z 1024 1024 "$ICON_SRC" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
   iconutil -c icns "$ICONSET" -o "$RES/AppIcon.icns" || true
-  rm -rf "$ICONSET"
+  rm -rf "$ICONSET" "$ICON_SRC"
 fi
 
 echo "==> Bundling desktop server"
