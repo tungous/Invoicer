@@ -250,6 +250,7 @@ header.topbar {
 }
 .topbar-title strong { color: var(--fg); font-weight: 600; }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
+.topbar-actions .button { height: 28px; min-height: 28px; padding: 0 10px; font-size: 12.5px; border-radius: 6px; }
 .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .payment-flex { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .delete-form { margin-left: auto; display: inline-flex; }
@@ -281,6 +282,7 @@ header.topbar {
   h1, .detail-total { font-size: 19px; }
   h2 { font-size: 12.5px; margin-bottom: 10px; }
   p.sub { font-size: 12.5px; margin-bottom: 16px; }
+  .page-head { margin-bottom: 16px; }
   .kpi { padding: 14px 14px 12px; }
   .kpi-head { font-size: 12px; }
   .kpi .value { font-size: 19px; }
@@ -521,6 +523,25 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
   color: #18181b;
 }
 
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.page-head h1 { margin: 0 0 4px; }
+.page-head p.sub { margin: 0; }
+.page-head-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.page-head-controls .segmented { margin: 0; }
+.page-head + .panel,
+.page-head + .export-panel + .panel { margin-top: 0; }
 .data-table-toolbar {
   display: flex;
   align-items: center;
@@ -889,6 +910,7 @@ export interface LayoutOptions {
   writable?: boolean;
   authenticated?: boolean;
   username?: string;
+  topbarActions?: string;
 }
 
 const RAIL_ICON: Record<string, string> = {
@@ -987,6 +1009,7 @@ try { if (localStorage.getItem('invoicer_sidebar') === 'collapsed') document.bod
         </div>
       </div>
       <div class="topbar-actions">
+        ${opts.topbarActions ?? ''}
         ${opts.writable === true && opts.active !== 'new' ? '<a href="/invoices/new" class="button btn-primary"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg><span>Nová faktura</span></a>' : ''}
       </div>
     </header>
@@ -1353,6 +1376,7 @@ export interface DashboardView {
   writable?: boolean;
   authenticated?: boolean;
   username?: string;
+  topbarActions?: string;
 }
 
 export function dashboardPage(view: DashboardView): string {
@@ -1546,6 +1570,7 @@ export interface ListView {
   writable?: boolean;
   authenticated?: boolean;
   username?: string;
+  topbarActions?: string;
 }
 
 export function listPage(view: ListView): string {
@@ -1582,14 +1607,14 @@ export function listPage(view: ListView): string {
   const currentMonth = String(new Date().getMonth() + 1);
 
   const body = `
-<h1>Faktury</h1>
-<p class="sub">${view.records.length} položek</p>
-<div class="data-table-toolbar">
-  <div class="segmented" role="navigation" aria-label="Filtr stavu">${filters}</div>
-  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+<div class="page-head">
+  <div>
+    <h1>Faktury</h1>
+    <p class="sub">${view.records.length} položek</p>
+  </div>
+  <div class="page-head-controls">
+    <div class="segmented" role="navigation" aria-label="Filtr stavu">${filters}</div>
     <input type="search" class="data-table-search" data-table-search="invoices-table" placeholder="Hledat odběratele nebo číslo..." aria-label="Hledat faktury">
-    <button type="button" id="export-toggle-btn" class="button">Export</button>
-    ${view.writable === true ? '<a href="/invoices/import" class="button">Importovat PDF</a>' : ''}
   </div>
 </div>
 <section id="export-panel" class="panel export-panel" hidden>
@@ -1718,11 +1743,16 @@ ${issueList(view.issues)}
 })();
 </script>`;
 
+  const topbarActions =
+    '<button type="button" id="export-toggle-btn" class="button">Export</button>' +
+    (view.writable === true ? '<a href="/invoices/import" class="button">Importovat PDF</a>' : '');
+
   return layout({
     title: `${APP_NAME} · Faktury`,
     active: 'invoices',
     mark: view.mark,
     body,
+    topbarActions,
     footer: `<span>${h(view.root)}</span><span>${view.records.length} faktur</span>`,
     ...(view.writable === true ? { writable: true } : {}),
     ...(view.authenticated === true ? { authenticated: true } : {}),
@@ -1738,6 +1768,7 @@ export interface ClientsView {
   writable?: boolean;
   authenticated?: boolean;
   username?: string;
+  topbarActions?: string;
 }
 
 /**
@@ -1770,13 +1801,16 @@ export function clientsPage(view: ClientsView): string {
     .join('');
 
   const body = `
-<h1>Klienti</h1>
-<p class="sub">${view.clients.length} odběratelů z uložených faktur${
-    view.writable === true ? ' — „Zopakovat“ předvyplní položky z poslední faktury' : ''
-  }</p>
-<div class="data-table-toolbar">
-  <span></span>
-  <input type="search" class="data-table-search" data-table-search="clients-table" placeholder="Hledat odběratele nebo IČO..." aria-label="Hledat klienty">
+<div class="page-head">
+  <div>
+    <h1>Klienti</h1>
+    <p class="sub">${view.clients.length} odběratelů z uložených faktur${
+      view.writable === true ? ' — „Zopakovat“ předvyplní položky z poslední faktury' : ''
+    }</p>
+  </div>
+  <div class="page-head-controls">
+    <input type="search" class="data-table-search" data-table-search="clients-table" placeholder="Hledat odběratele nebo IČO..." aria-label="Hledat klienty">
+  </div>
 </div>
 <section class="panel">
 ${
@@ -1841,6 +1875,7 @@ export interface DetailView {
   writable?: boolean;
   authenticated?: boolean;
   username?: string;
+  topbarActions?: string;
 }
 
 export function detailPage(view: DetailView): string {
@@ -2059,6 +2094,7 @@ export interface NewInvoiceView {
   writable?: boolean;
   authenticated?: boolean;
   username?: string;
+  topbarActions?: string;
 }
 
 const CURRENCY_CHOICES: readonly (readonly [string, string])[] = [
@@ -2454,6 +2490,7 @@ export interface SettingsView {
   writable?: boolean;
   authenticated?: boolean;
   username?: string;
+  topbarActions?: string;
 }
 
 export function settingsPage(view: SettingsView): string {
@@ -2870,6 +2907,7 @@ export interface ImportView {
   writable?: boolean;
   authenticated?: boolean;
   username?: string;
+  topbarActions?: string;
 }
 
 export function importPage(view: ImportView): string {
