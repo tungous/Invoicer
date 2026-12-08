@@ -127,6 +127,6 @@ describe('areaChartSvg', () => {
     expect(html).toContain('class="area-crosshair"');
     expect(html).toContain('class="shadcn-x-axis"');
     expect(html.match(/class="area-hit"/g)).toHaveLength(3);
-    expect(html).toContain('<title>úno 2026: 50,00 Kč</title>');
+    expect(html).toContain('aria-label="úno 2026: 50,00 Kč"');
   });
 });

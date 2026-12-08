@@ -193,7 +193,7 @@ export function areaChartSvg(opts: AreaChartOptions): string {
   const bars = opts.bars;
   const color = opts.color ?? '#3b82f6';
 
-  const pad = { top: 14, right: 12, bottom: 8, left: 12 };
+  const pad = { top: 14, right: 18, bottom: 8, left: 18 };
   const plotWidth = width - pad.left - pad.right;
   const plotHeight = height - pad.top - pad.bottom;
   const baseY = pad.top + plotHeight;
@@ -244,15 +244,24 @@ export function areaChartSvg(opts: AreaChartOptions): string {
   }
 
   const hitWidth = bars.length > 1 ? plotWidth / (bars.length - 1) : plotWidth;
-  const maxLabels = 12;
-  const labelStride = pts.length > maxLabels ? Math.ceil((pts.length - 1) / 6) : 1;
+  const visibleLabelIndices = new Set<number>();
+  if (pts.length <= 12) {
+    for (let i = 0; i < pts.length; i++) visibleLabelIndices.add(i);
+  } else {
+    const targetCount = 7;
+    for (let k = 0; k < targetCount; k++) {
+      visibleLabelIndices.add(Math.round((k * (pts.length - 1)) / (targetCount - 1)));
+    }
+  }
+
   const xLabels: string[] = [];
   pts.forEach((pt, index) => {
     const [monthShort, yearPart] = pt.bar.label.split(' ');
     const axisLabel =
       monthShort === 'led' && yearPart ? `${monthShort} '${yearPart.slice(-2)}` : (monthShort ?? pt.bar.label);
-    if (labelStride === 1 || index === 0 || index === pts.length - 1 || index % labelStride === 0) {
-      xLabels.push(`<span class="shadcn-x-label">${escapeXml(axisLabel)}</span>`);
+    if (visibleLabelIndices.has(index)) {
+      const pct = ((pt.x / width) * 100).toFixed(3);
+      xLabels.push(`<span class="shadcn-x-label" style="left:${pct}%">${escapeXml(axisLabel)}</span>`);
     }
     parts.push(
       `<circle class="area-dot" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4"` +
@@ -266,7 +275,7 @@ export function areaChartSvg(opts: AreaChartOptions): string {
         ` height="${plotHeight}" fill="transparent"` +
         ` data-idx="${index}" data-x="${pt.x.toFixed(1)}" data-y="${pt.y.toFixed(1)}"` +
         ` data-label="${escapeXml(pt.bar.label)}" data-value="${escapeXml(pt.bar.display)}"` +
-        ` data-color="${color}"><title>${escapeXml(`${pt.bar.label}: ${pt.bar.display}`)}</title></rect>`,
+        ` data-color="${color}" aria-label="${escapeXml(`${pt.bar.label}: ${pt.bar.display}`)}"/>`,
     );
   });
 

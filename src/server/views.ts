@@ -441,10 +441,10 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 .shadcn-chart { width: 100%; margin-top: 8px; }
 .shadcn-chart .area-chart { margin: 0; }
 .shadcn-x-axis {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 6px 10px 4px; font-size: 12px; font-family: var(--sans); color: var(--faint);
+  position: relative; height: 24px; margin-top: 4px;
+  font-size: 12px; font-family: var(--sans); color: var(--faint);
 }
-.shadcn-x-label { white-space: nowrap; }
+.shadcn-x-label { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
 .chart-custom-form[hidden] { display: none !important; }
 .chart-grid { stroke: rgba(255, 255, 255, 0.06); stroke-width: 1; }
 .chart-base { stroke: rgba(255, 255, 255, 0.12); stroke-width: 1; }
