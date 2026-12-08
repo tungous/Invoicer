@@ -270,7 +270,7 @@ export function studioInvoiceHtml(ctx: InvoiceTemplateContext, profile: LoadedPr
           : '';
       return `<div class="item-row">
         <div class="item-desc">
-          <div>${escapeHtml(it.description)}${it.detail ? ` — ${escapeHtml(it.detail)}` : ''}</div>
+          <div>${escapeHtml(it.description)}${it.detail ? ` - ${escapeHtml(it.detail)}` : ''}</div>
           ${sub}
         </div>
         <div class="item-price">${escapeHtml(it.total)}</div>
