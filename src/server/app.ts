@@ -19,6 +19,7 @@ import { basename, extname, join } from 'node:path';
 import { parse as parseQuery } from 'node:querystring';
 import { parse as parseYaml, stringify as toYaml } from 'yaml';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { AresLookupError, lookupAres } from '../core/ares';
 import { isoToday, parseIsoDate } from '../core/dates';
 import { dec, decToFixed, decToMinor, fromMinor } from '../core/money';
 import { variableSymbol } from '../core/numbering';
@@ -662,6 +663,20 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   });
 
   /* ------------------------------------------------------------------ writing */
+
+  app.get('/api/ares/:ico', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const { ico } = req.params as { ico: string };
+    try {
+      const subject = await lookupAres(ico);
+      return reply.send(subject);
+    } catch (err) {
+      if (err instanceof AresLookupError) {
+        return reply.code(err.statusCode).send({ error: err.message });
+      }
+      return reply.code(502).send({ error: 'Nepodařilo se načíst údaje z ARES.' });
+    }
+  });
 
   app.get('/invoices/new', async (req, reply) => {
     if (!writable) return readonly(reply);

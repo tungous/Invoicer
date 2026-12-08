@@ -662,6 +662,11 @@ form textarea { min-height: 74px; resize: vertical; }
 .file-picker { display: flex; align-items: center; gap: 10px; min-height: 38px; }
 .file-btn { flex-shrink: 0; height: 38px; padding: 0 12px; font-size: 13px; gap: 6px; }
 .file-status { font-size: 12.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.input-row { display: flex; align-items: stretch; gap: 8px; }
+.input-row input { flex: 1; min-width: 0; }
+.ares-msg { font-size: 12px; margin-top: 5px; color: var(--dim); }
+.ares-msg.err { color: var(--bad); }
+.ares-msg.ok { color: var(--good); }
 form .field + .field { margin-top: 0; }
 form .grid { gap: 14px 16px; }
 form .hint { color: var(--faint); font-size: 12px; margin: 12px 0 0; }
@@ -1879,7 +1884,12 @@ ${problems}
       <div class="field"><label for="client_name">Název <span class="required">*</span></label>
         <input id="client_name" name="client_name" value="${v('client_name')}"></div>
       <div class="field"><label for="client_ico">IČO</label>
-        <input id="client_ico" name="client_ico" value="${v('client_ico')}"></div>
+        <div class="input-row">
+          <input id="client_ico" name="client_ico" value="${v('client_ico')}" inputmode="numeric" placeholder="např. 27082440">
+          <button type="button" id="client_ares_btn" class="button file-btn">Načíst z ARES</button>
+        </div>
+        <div id="client_ares_msg" class="ares-msg" hidden></div>
+      </div>
       <div class="field"><label for="client_dic">DIČ</label>
         <input id="client_dic" name="client_dic" value="${v('client_dic')}"></div>
       <div class="field"><label for="client_country">Země</label>
@@ -2047,6 +2057,57 @@ ${problems}
       closePopup();
     }
   });
+
+  const aresBtn = document.getElementById('client_ares_btn');
+  const aresIco = document.getElementById('client_ico');
+  const aresMsg = document.getElementById('client_ares_msg');
+  async function loadClientAres() {
+    if (!aresBtn || !aresIco || !aresMsg) return;
+    const ico = aresIco.value.replace(/\s+/g, '');
+    if (!/^\d{8}$/.test(ico)) {
+      aresMsg.textContent = 'Zadejte platné 8místné IČO.';
+      aresMsg.className = 'ares-msg err';
+      aresMsg.hidden = false;
+      return;
+    }
+    const origLabel = aresBtn.textContent;
+    aresBtn.disabled = true;
+    aresBtn.textContent = 'Načítám…';
+    aresMsg.hidden = true;
+    try {
+      const r = await fetch('/api/ares/' + encodeURIComponent(ico));
+      const d = await r.json();
+      if (!r.ok) {
+        aresMsg.textContent = d.error || 'Subjekt nebyl v ARES nalezen.';
+        aresMsg.className = 'ares-msg err';
+        aresMsg.hidden = false;
+        return;
+      }
+      const nameEl = document.getElementById('client_name');
+      const dicEl = document.getElementById('client_dic');
+      const countryEl = document.getElementById('client_country');
+      const addrEl = document.getElementById('client_address');
+      aresIco.value = d.ico || ico;
+      if (nameEl && d.name) nameEl.value = d.name;
+      if (dicEl) dicEl.value = d.dic || '';
+      if (countryEl && d.country) countryEl.value = d.country;
+      if (addrEl && Array.isArray(d.address)) addrEl.value = d.address.join('\n');
+      aresMsg.textContent = 'Načteno z ARES: ' + d.name;
+      aresMsg.className = 'ares-msg ok';
+      aresMsg.hidden = false;
+    } catch {
+      aresMsg.textContent = 'Nepodařilo se spojit s registrem ARES.';
+      aresMsg.className = 'ares-msg err';
+      aresMsg.hidden = false;
+    } finally {
+      aresBtn.disabled = false;
+      aresBtn.textContent = origLabel;
+    }
+  }
+  if (aresBtn) aresBtn.addEventListener('click', loadClientAres);
+  if (aresIco) aresIco.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); loadClientAres(); }
+  });
 })();
 </script>`;
 
@@ -2105,7 +2166,11 @@ ${banner}
         </div>
         <div class="field">
           <label for="ico">IČO</label>
-          <input id="ico" name="ico" value="${h(profile.issuer.ico ?? '')}">
+          <div class="input-row">
+            <input id="ico" name="ico" value="${h(profile.issuer.ico ?? '')}" inputmode="numeric">
+            <button type="button" id="issuerAresBtn" class="button file-btn">Načíst z ARES</button>
+          </div>
+          <div id="issuerAresMsg" class="ares-msg" hidden></div>
         </div>
         <div class="field">
           <label for="issuerEmail">E-mail</label>
@@ -2267,6 +2332,57 @@ ${banner}
   wireUpload('tplUpload', 'templateFile', 'tplUploadMsg');
   wireUpload('fontUpload', 'templateFontFile', 'fontUploadMsg');
   wireUpload('logoUpload', 'templateLogoFile', 'logoUploadMsg');
+
+  var issuerAresBtn = document.getElementById('issuerAresBtn');
+  var issuerIco = document.getElementById('ico');
+  var issuerAresMsg = document.getElementById('issuerAresMsg');
+  function loadIssuerAres() {
+    if (!issuerAresBtn || !issuerIco || !issuerAresMsg) return;
+    var ico = issuerIco.value.replace(/\s+/g, '');
+    if (!/^\d{8}$/.test(ico)) {
+      issuerAresMsg.textContent = 'Zadejte platné 8místné IČO.';
+      issuerAresMsg.className = 'ares-msg err';
+      issuerAresMsg.hidden = false;
+      return;
+    }
+    var orig = issuerAresBtn.textContent;
+    issuerAresBtn.disabled = true;
+    issuerAresBtn.textContent = 'Načítám…';
+    issuerAresMsg.hidden = true;
+    fetch('/api/ares/' + encodeURIComponent(ico))
+      .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
+      .then(function(x) {
+        if (!x.ok) {
+          issuerAresMsg.textContent = x.d.error || 'Subjekt nebyl v ARES nalezen.';
+          issuerAresMsg.className = 'ares-msg err';
+          issuerAresMsg.hidden = false;
+          return;
+        }
+        issuerIco.value = x.d.ico || ico;
+        var nameEl = document.getElementById('issuerName');
+        var legalEl = document.getElementById('legalName');
+        var addrEl = document.getElementById('issuerAddress');
+        if (nameEl && x.d.name) nameEl.value = x.d.name;
+        if (legalEl && x.d.name) legalEl.value = x.d.name;
+        if (addrEl && Array.isArray(x.d.address)) addrEl.value = x.d.address.join('\n');
+        issuerAresMsg.textContent = 'Načteno z ARES: ' + x.d.name;
+        issuerAresMsg.className = 'ares-msg ok';
+        issuerAresMsg.hidden = false;
+      })
+      .catch(function() {
+        issuerAresMsg.textContent = 'Nepodařilo se spojit s registrem ARES.';
+        issuerAresMsg.className = 'ares-msg err';
+        issuerAresMsg.hidden = false;
+      })
+      .finally(function() {
+        issuerAresBtn.disabled = false;
+        issuerAresBtn.textContent = orig;
+      });
+  }
+  if (issuerAresBtn) issuerAresBtn.addEventListener('click', loadIssuerAres);
+  if (issuerIco) issuerIco.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); loadIssuerAres(); }
+  });
 })();
 </script>`;
 
