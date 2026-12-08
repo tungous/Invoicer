@@ -28,7 +28,7 @@ import { computeTotals } from '../core/totals';
 import { isdocXml } from '../export/isdoc';
 import { buildSpaydString, generateQrDataUri } from '../export/spayd';
 import { clientDirectory, findClient } from '../invoice/clients';
-import { dashboard as buildDashboard } from '../invoice/summary';
+import { buildChartSeries, dashboard as buildDashboard } from '../invoice/summary';
 import {
   findDocument,
   isdocPathFor,
@@ -475,11 +475,19 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   app.get('/', async (req, reply) => {
     const activeStore = reqStore(req);
+    const query = req.query as { range?: string; from?: string; to?: string };
     const data = buildDashboard(activeStore.root, opts.now ? { now: opts.now } : {});
+    const chartSeries = buildChartSeries(activeStore.root, {
+      ...(opts.now ? { now: opts.now } : {}),
+      ...(query.range ? { range: query.range } : {}),
+      ...(query.from ? { from: query.from } : {}),
+      ...(query.to ? { to: query.to } : {}),
+    });
     return html(
       reply,
       dashboardPage({
         dashboard: data,
+        chartSeries,
         mark: markOf(activeStore),
         root: activeStore.root,
         ...(writable ? { writable: true } : {}),

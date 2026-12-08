@@ -244,12 +244,16 @@ export function areaChartSvg(opts: AreaChartOptions): string {
   }
 
   const hitWidth = bars.length > 1 ? plotWidth / (bars.length - 1) : plotWidth;
+  const maxLabels = 12;
+  const labelStride = pts.length > maxLabels ? Math.ceil((pts.length - 1) / 6) : 1;
   const xLabels: string[] = [];
   pts.forEach((pt, index) => {
     const [monthShort, yearPart] = pt.bar.label.split(' ');
     const axisLabel =
       monthShort === 'led' && yearPart ? `${monthShort} '${yearPart.slice(-2)}` : (monthShort ?? pt.bar.label);
-    xLabels.push(`<span class="shadcn-x-label">${escapeXml(axisLabel)}</span>`);
+    if (labelStride === 1 || index === 0 || index === pts.length - 1 || index % labelStride === 0) {
+      xLabels.push(`<span class="shadcn-x-label">${escapeXml(axisLabel)}</span>`);
+    }
     parts.push(
       `<circle class="area-dot" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4"` +
         ` fill="${color}" stroke="#171717" stroke-width="2" opacity="0"` +

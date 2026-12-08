@@ -12,7 +12,7 @@ import { formatDate } from '../core/dates';
 import { dec, decToMinor, formatMinor, localeFor } from '../core/money';
 import type { ClientRecord } from '../invoice/clients';
 import type { Profile } from '../core/profile';
-import { currencyTotals, type CurrencyTotal, type Dashboard, type Outstanding } from '../invoice/summary';
+import { currencyTotals, type ChartRangeSeries, type CurrencyTotal, type Dashboard, type MonthBucket, type Outstanding } from '../invoice/summary';
 import type { RecordSummary } from '../invoice/store';
 import { areaChartSvg, barChartAscii, escapeXml as h, type Bar } from './chart';
 import { ITEM_ROWS, MAX_ITEM_ROWS, itemRowsUsed } from './form';
@@ -445,6 +445,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
   padding: 6px 10px 4px; font-size: 12px; font-family: var(--sans); color: var(--faint);
 }
 .shadcn-x-label { white-space: nowrap; }
+.chart-custom-form[hidden] { display: none !important; }
 .chart-grid { stroke: rgba(255, 255, 255, 0.06); stroke-width: 1; }
 .chart-base { stroke: rgba(255, 255, 255, 0.12); stroke-width: 1; }
 .chart-bar {
@@ -1084,29 +1085,43 @@ ${logoutDialog}
 `;
 }
 
-function seriesBars(dashboard: Dashboard, currency: string): Bar[] {
+function seriesBars(buckets: readonly MonthBucket[], currency: string): Bar[] {
   const format = formatterFor(currency);
-  return dashboard.months.map((month) => {
-    const total = month.totals.find((t) => t.currency === currency);
+  return buckets.map((bucket) => {
+    const total = bucket.totals.find((t) => t.currency === currency);
     return {
-      label: month.label,
+      label: bucket.label,
       value: total?.minor ?? 0n,
       display: total?.display ?? format(0n),
     };
   });
 }
 
-function chartPanel(dashboard: Dashboard, currency: string, _mark: string): string {
-  const bars = seriesBars(dashboard, currency);
+function chartPanel(
+  dashboard: Dashboard,
+  currency: string,
+  _mark: string,
+  series?: ChartRangeSeries,
+): string {
+  const activeRange = series?.range ?? '12m';
+  const buckets = series?.buckets ?? dashboard.months;
+  const unitLabel = series?.unitLabel ?? 'měsíců';
+  const fromVal = series?.from ?? '';
+  const toVal = series?.to ?? dashboard.asOf;
+  const bars = seriesBars(buckets, currency);
   const format = formatterFor(currency);
   const billed = bars.filter((bar) => bar.value > 0n).length;
+  const periodSum = buckets.reduce(
+    (sum, b) => sum + (b.totals.find((t) => t.currency === currency)?.minor ?? 0n),
+    0n,
+  );
   const color = currency === 'CZK' ? '#3b82f6' : '#22c55e';
   const svg = areaChartSvg({
     bars,
     format,
-    width: 880,
-    height: 210,
-    title: `Fakturováno po měsících, ${currency}`,
+    width: 1080,
+    height: 180,
+    title: `Fakturováno, ${currency}`,
     color,
     id: currency.toLowerCase(),
   });
@@ -1114,9 +1129,41 @@ function chartPanel(dashboard: Dashboard, currency: string, _mark: string): stri
     .split('\n')
     .map((line) => line.replace(/(\S.*)$/, '<b>$1</b>'))
     .join('\n');
+
+  const tabs = [
+    { key: 'week', label: 'Týden', href: '/?range=week' },
+    { key: 'month', label: 'Měsíc', href: '/?range=month' },
+    { key: '12m', label: '12 měsíců', href: '/?range=12m' },
+  ]
+    .map(
+      (t) =>
+        `<a href="${t.href}" class="seg-item${activeRange === t.key ? ' active' : ''}">${t.label}</a>`,
+    )
+    .join('');
+
+  const customOpen = activeRange === 'custom';
+
+  const heading = activeRange === '12m' ? `Fakturováno po měsících (${currency})` : `Fakturováno (${currency})`;
+
   return `<section class="panel">
-  <h2>Fakturováno po měsících (${h(currency)})</h2>
-  <div class="dim">${billed} z ${bars.length} měsíců s fakturami</div>
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:6px;">
+    <div>
+      <h2 style="margin:0 0 2px;">${h(heading)}</h2>
+      <div class="dim" style="font-size:12.5px;">${billed} z ${bars.length} ${h(unitLabel)} · celkem <strong style="color:var(--fg);font-weight:500;">${h(format(periodSum))}</strong></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="segmented" role="navigation" aria-label="Období grafu">
+        ${tabs}
+        <button type="button" class="seg-item${customOpen ? ' active' : ''}" onclick="var f=this.closest('section').querySelector('.chart-custom-form');if(f)f.hidden=!f.hidden;">Vlastní</button>
+      </div>
+    </div>
+  </div>
+  <form method="GET" action="/" class="chart-custom-form"${customOpen ? '' : ' hidden'} style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 6px;">
+    <input type="hidden" name="range" value="custom">
+    <label style="margin:0;font-size:12px;">Od <input type="date" name="from" value="${h(fromVal)}" style="width:auto;padding:4px 8px;font-size:12.5px;margin-left:4px;" required></label>
+    <label style="margin:0;font-size:12px;">Do <input type="date" name="to" value="${h(toVal)}" style="width:auto;padding:4px 8px;font-size:12.5px;margin-left:4px;" required></label>
+    <button type="submit" class="button" style="height:30px;padding:0 10px;font-size:12.5px;">Použít</button>
+  </form>
   <div class="chart-scroll">${svg}</div>
   <details>
     <summary class="dim" style="cursor:pointer;margin-top:6px">textová verze</summary>
@@ -1206,6 +1253,7 @@ function kpi(opts: {
 
 export interface DashboardView {
   dashboard: Dashboard;
+  chartSeries?: ChartRangeSeries;
   mark: string;
   root: string;
   writable?: boolean;
@@ -1257,7 +1305,7 @@ export function dashboardPage(view: DashboardView): string {
     )
     .join('');
 
-  const charts = dashboard.currencies.map((currency) => chartPanel(dashboard, currency, mark)).join('');
+  const charts = dashboard.currencies.map((currency) => chartPanel(dashboard, currency, mark, view.chartSeries)).join('');
 
   const empty = dashboard.count === 0;
 

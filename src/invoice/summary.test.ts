@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '../core/dates';
 import { DEMO_PROFILE } from '../core/demo';
 import { parseInvoice } from '../core/schema';
-import { dashboard, monthLabel } from './summary';
+import { buildChartSeries, dashboard, monthLabel } from './summary';
 import { openStore, writeDocument, type Store } from './store';
 
 function repo(): Store {
@@ -232,5 +232,41 @@ describe('monthLabel', () => {
     expect(monthLabel(2026, 1)).toBe('led 2026');
     expect(monthLabel(2026, 6)).toBe('čvn 2026');
     expect(monthLabel(2026, 12)).toBe('pro 2026');
+  });
+});
+
+describe('buildChartSeries', () => {
+  it('builds 7 daily buckets for week and 30 daily buckets for month', () => {
+    const store = repo();
+    seed(store, { month: '2026-07', sequence: 1, status: 'paid', price: '2000' }); // issued 2026-07-05
+    const week = buildChartSeries(store.root, { now: '2026-07-08', range: 'week' });
+    expect(week.buckets).toHaveLength(7);
+    expect(week.buckets.find((b) => b.month === '2026-07-05')?.totals[0]?.minor).toBe(200000n);
+
+    const month = buildChartSeries(store.root, { now: '2026-07-12', range: 'month' });
+    expect(month.buckets).toHaveLength(30);
+    expect(month.unitLabel).toBe('dní');
+  });
+
+  it('switches custom range granularity between daily, weekly, and monthly', () => {
+    const store = repo();
+    seed(store, { month: '2026-02', sequence: 1, status: 'paid', price: '1500' });
+    const weekly = buildChartSeries(store.root, {
+      now: NOW,
+      range: 'custom',
+      from: '2026-01-01',
+      to: '2026-03-31',
+    });
+    expect(weekly.unitLabel).toBe('týdnů');
+    expect(weekly.buckets.reduce((s, b) => s + b.count, 0)).toBe(1);
+
+    const monthly = buildChartSeries(store.root, {
+      now: NOW,
+      range: 'custom',
+      from: '2026-01-01',
+      to: '2026-09-30',
+    });
+    expect(monthly.unitLabel).toBe('měsíců');
+    expect(monthly.buckets).toHaveLength(9);
   });
 });

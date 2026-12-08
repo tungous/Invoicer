@@ -10,7 +10,7 @@
  *    a gap — a chart with holes in it lies about the shape of the year.
  */
 
-import { daysBetween, isoToday, parseIsoDate } from '../core/dates';
+import { addDays, daysBetween, isoToday, parseIsoDate } from '../core/dates';
 import { formatMinor, localeFor } from '../core/money';
 import { recordSummaries, type RecordSummary, type StoreIssue } from './store';
 
@@ -141,6 +141,128 @@ export interface DashboardOptions {
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export type ChartRange = 'week' | 'month' | '12m' | 'custom';
+
+export interface ChartRangeSeries {
+  range: ChartRange;
+  from: string;
+  to: string;
+  unitLabel: string;
+  buckets: MonthBucket[];
+}
+
+function shortDayLabel(iso: string): string {
+  const { d, m } = parseIsoDate(iso);
+  return `${d}.${m}.`;
+}
+
+/**
+ * Build a contiguous time-series of invoice totals for `week` (7 days), `month` (30 days),
+ * `12m` (12 months), or `custom` (`from`..`to`, automatically choosing daily, weekly, or monthly buckets).
+ */
+export function buildChartSeries(
+  root: string,
+  opts: { now?: string; range?: string; from?: string; to?: string } = {},
+): ChartRangeSeries {
+  const asOf = opts.now ?? isoToday();
+  const rawRange = (opts.range ?? '12m').toLowerCase();
+  const range: ChartRange =
+    rawRange === 'week' || rawRange === 'month' || rawRange === 'custom' ? rawRange : '12m';
+
+  if (range === '12m') {
+    const d = dashboard(root, opts.now ? { now: opts.now } : {});
+    return {
+      range: '12m',
+      from: `${d.months[0]?.month ?? asOf.slice(0, 7)}-01`,
+      to: asOf,
+      unitLabel: 'měsíců',
+      buckets: d.months,
+    };
+  }
+
+  let from = range === 'week' ? addDays(asOf, -6) : addDays(asOf, -29);
+  let to = asOf;
+  if (range === 'custom') {
+    const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+    if (opts.from && isoRe.test(opts.from)) from = opts.from;
+    if (opts.to && isoRe.test(opts.to)) to = opts.to;
+    if (from > to) [from, to] = [to, from];
+  }
+
+  const spanDays = Math.max(1, daysBetween(from, to) + 1);
+  const { records } = recordSummaries(root);
+  const buckets: MonthBucket[] = [];
+  const bucketMinor = new Map<string, Map<string, bigint>>();
+  const byKey = new Map<string, MonthBucket>();
+
+  if (spanDays <= 45) {
+    for (let i = 0; i < spanDays; i++) {
+      const key = addDays(from, i);
+      const b: MonthBucket = { month: key, label: shortDayLabel(key), count: 0, totals: [] };
+      buckets.push(b);
+      byKey.set(key, b);
+      bucketMinor.set(key, new Map());
+    }
+    for (const r of records) {
+      if (r.status === 'void' || r.issued < from || r.issued > to) continue;
+      const b = byKey.get(r.issued);
+      if (b) {
+        b.count += 1;
+        add(nested(bucketMinor, b.month), r.currency, r.minor);
+      }
+    }
+    for (const b of buckets) b.totals = currencyTotals(bucketMinor.get(b.month)!);
+    return { range, from, to, unitLabel: 'dní', buckets };
+  }
+
+  if (spanDays <= 180) {
+    for (let i = 0; i < spanDays; i += 7) {
+      const start = addDays(from, i);
+      const b: MonthBucket = { month: start, label: shortDayLabel(start), count: 0, totals: [] };
+      buckets.push(b);
+      bucketMinor.set(start, new Map());
+    }
+    for (const r of records) {
+      if (r.status === 'void' || r.issued < from || r.issued > to) continue;
+      const idx = Math.floor(daysBetween(from, r.issued) / 7);
+      const b = buckets[Math.min(buckets.length - 1, Math.max(0, idx))];
+      if (b) {
+        b.count += 1;
+        add(nested(bucketMinor, b.month), r.currency, r.minor);
+      }
+    }
+    for (const b of buckets) b.totals = currencyTotals(bucketMinor.get(b.month)!);
+    return { range, from, to, unitLabel: 'týdnů', buckets };
+  }
+
+  const startRef = parseIsoDate(from);
+  const endRef = parseIsoDate(to);
+  let y = startRef.y;
+  let m = startRef.m;
+  while (y < endRef.y || (y === endRef.y && m <= endRef.m)) {
+    const key = `${y}-${String(m).padStart(2, '0')}`;
+    const b: MonthBucket = { month: key, label: monthLabel(y, m), count: 0, totals: [] };
+    buckets.push(b);
+    byKey.set(key, b);
+    bucketMinor.set(key, new Map());
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  for (const r of records) {
+    if (r.status === 'void' || r.issued < from || r.issued > to) continue;
+    const b = byKey.get(monthKeyOf(r.issued));
+    if (b) {
+      b.count += 1;
+      add(nested(bucketMinor, b.month), r.currency, r.minor);
+    }
+  }
+  for (const b of buckets) b.totals = currencyTotals(bucketMinor.get(b.month)!);
+  return { range, from, to, unitLabel: 'měsíců', buckets };
+}
 
 export function dashboard(root: string, opts: DashboardOptions = {}): Dashboard {
   const span = opts.months ?? 12;
