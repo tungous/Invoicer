@@ -872,6 +872,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       values.client_name = 'Název odběratele';
     }
     const usedRows = itemRowsUsed(values);
+    let hasAnyItem = false;
     for (let r = 1; r <= usedRows; r++) {
       const desc = values[`item_${r}_description`]?.trim() ?? '';
       const detail = values[`item_${r}_detail`]?.trim() ?? '';
@@ -879,12 +880,13 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       const unit = values[`item_${r}_unit`]?.trim() ?? '';
       const price = values[`item_${r}_price`]?.trim() ?? '';
       if (desc || detail || qty || unit || price) {
+        hasAnyItem = true;
         if (!desc) values[`item_${r}_description`] = 'Položka';
         if (!qty) values[`item_${r}_qty`] = '1';
         if (!price) values[`item_${r}_price`] = '0';
       }
     }
-    if (usedRows === 0) {
+    if (!hasAnyItem) {
       values.item_1_description = 'Položka faktury';
       values.item_1_qty = '1';
       values.item_1_price = '0';

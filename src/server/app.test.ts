@@ -869,6 +869,22 @@ describe('dashboard password authentication', () => {
       expect(data.html).toContain('Náhledový klient s.r.o.');
       expect(data.html).toContain('Rozpracovaná položka bez ceny');
       expect(data.totalDisplay).toContain('5');
+
+      const emptyRes = await writableApp.inject({
+        method: 'POST',
+        url: '/api/invoices/preview',
+        headers: { 'content-type': 'application/json' },
+        payload: JSON.stringify({
+          issued: '10/11/2026',
+          client_name: '',
+          item_1_description: '',
+          item_1_qty: '',
+          item_1_price: '',
+          item_2_description: '',
+        }),
+      });
+      expect(emptyRes.statusCode).toBe(200);
+      expect(emptyRes.json().html).toContain('Položka faktury');
       expect(recordSummaries(store.root).records.length).toBe(before);
     } finally {
       await writableApp.close();
