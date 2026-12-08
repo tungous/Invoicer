@@ -218,7 +218,7 @@ aside.sidebar {
 .sidebar-link:hover svg { color: var(--fg); }
 .sidebar-link.active { color: #fafafa; background: #27272a; }
 .sidebar-link.active svg { color: #fafafa; }
-.sidebar-footer { margin-top: auto; padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.sidebar-footer { margin-top: auto; height: 52px; padding: 0 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 .sidebar-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1150; }
 .sidebar-trigger {
   width: 32px; height: 32px; border-radius: 6px; padding: 0;
