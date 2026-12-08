@@ -667,6 +667,17 @@ form textarea { min-height: 74px; resize: vertical; }
 .ares-msg { font-size: 12px; margin-top: 5px; color: var(--dim); }
 .ares-msg.err { color: var(--bad); }
 .ares-msg.ok { color: var(--good); }
+.dropzone {
+  border: 1px dashed var(--line-strong); border-radius: 12px;
+  padding: 28px 20px; text-align: center; cursor: pointer;
+  background: rgba(255, 255, 255, 0.015);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.dropzone:hover, .dropzone.dragover {
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.04);
+}
+.import-table input, .import-table select { padding: 6px 8px; font-size: 13px; }
 form .field + .field { margin-top: 0; }
 form .grid { gap: 14px 16px; }
 form .hint { color: var(--faint); font-size: 12px; margin: 12px 0 0; }
@@ -1411,7 +1422,10 @@ export function listPage(view: ListView): string {
 <p class="sub">${view.records.length} položek</p>
 <div class="data-table-toolbar">
   <div class="segmented" role="navigation" aria-label="Filtr stavu">${filters}</div>
-  <input type="search" class="data-table-search" data-table-search="invoices-table" placeholder="Hledat odběratele nebo číslo..." aria-label="Hledat faktury">
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+    <input type="search" class="data-table-search" data-table-search="invoices-table" placeholder="Hledat odběratele nebo číslo..." aria-label="Hledat faktury">
+    ${view.writable === true ? '<a href="/invoices/import" class="button">Importovat PDF</a>' : ''}
+  </div>
 </div>
 <section class="panel">
 ${
@@ -2528,4 +2542,295 @@ export function loginPage(opts: { error?: string; next?: string; username?: stri
   </div>
 </body>
 </html>`;
+}
+
+export interface ImportView {
+  mark: string;
+  root: string;
+  defaultCurrency: string;
+  writable?: boolean;
+  authenticated?: boolean;
+  username?: string;
+}
+
+export function importPage(view: ImportView): string {
+  const body = `
+<h1>Importovat PDF faktury</h1>
+<p class="sub">Nahrajte jednu nebo více digitálních PDF faktur. Datum, částka, číslo a odběratel se automaticky načtou ke kontrole.</p>
+
+<section class="panel">
+  <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Vybrat PDF soubory">
+    <input id="pdfFiles" type="file" accept=".pdf,application/pdf" multiple hidden>
+    <p style="margin:0 0 6px;font-weight:500;color:var(--fg);">Přetáhněte PDF faktury sem nebo klikněte pro výběr</p>
+    <p style="margin:0;font-size:12.5px;color:var(--dim);">Podporuje jednotlivé faktury i hromadný import (digitální PDF s textem).</p>
+  </div>
+  <div id="parseStatus" class="ares-msg" style="margin-top:10px;" hidden></div>
+</section>
+
+<section id="reviewPanel" class="panel" style="margin-top:16px;" hidden>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
+    <div>
+      <h2 style="margin:0;">Kontrola před importem</h2>
+      <p id="reviewCount" class="hint" style="margin:4px 0 0;"></p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button type="button" id="commitBtn" class="primary">Importovat do přehledu</button>
+      <a class="button" href="/invoices">Zrušit</a>
+    </div>
+  </div>
+  <div id="importError" class="errors" hidden></div>
+  <div class="table-wrap">
+    <table class="data-table import-table">
+      <thead>
+        <tr>
+          <th>Soubor</th>
+          <th>Datum vystavení</th>
+          <th>Odběratel</th>
+          <th>Číslo / VS</th>
+          <th>Částka</th>
+          <th>Měna</th>
+          <th>Stav</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="importRows"></tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+(function() {
+  var dropzone = document.getElementById('dropzone');
+  var fileInput = document.getElementById('pdfFiles');
+  var parseStatus = document.getElementById('parseStatus');
+  var reviewPanel = document.getElementById('reviewPanel');
+  var reviewCount = document.getElementById('reviewCount');
+  var importRows = document.getElementById('importRows');
+  var commitBtn = document.getElementById('commitBtn');
+  var importError = document.getElementById('importError');
+  var rows = [];
+
+  function esc(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function readAsBase64(file) {
+    return new Promise(function(resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function() {
+        var res = String(reader.result || '');
+        var idx = res.indexOf(',');
+        resolve(idx >= 0 ? res.slice(idx + 1) : '');
+      };
+      reader.onerror = function() { reject(new Error('Chyba čtení souboru')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderRows() {
+    if (!importRows || !reviewPanel || !reviewCount) return;
+    if (rows.length === 0) {
+      reviewPanel.hidden = true;
+      return;
+    }
+    reviewPanel.hidden = false;
+    reviewCount.textContent = rows.length + ' připraveno k importu';
+    importRows.innerHTML = rows.map(function(r, idx) {
+      var warn = r.warnings && r.warnings.length ? '<div style="font-size:11px;color:var(--warn);margin-top:3px;">' + esc(r.warnings.join(' ')) + '</div>' : '';
+      return '<tr data-idx="' + idx + '">' +
+        '<td><div class="mono" style="font-size:12px;max-width:160px;overflow:hidden;text-overflow:ellipsis;">' + esc(r.filename) + '</div>' + warn + '</td>' +
+        '<td><input type="date" data-field="issued" value="' + esc(r.issued) + '" required></td>' +
+        '<td><input type="text" data-field="clientName" value="' + esc(r.clientName) + '" placeholder="Název odběratele" required></td>' +
+        '<td><input type="text" data-field="originalNumber" value="' + esc(r.originalNumber || r.variableSymbol) + '" placeholder="auto" style="width:110px;"></td>' +
+        '<td><input type="text" data-field="amount" value="' + esc(r.amount) + '" placeholder="0.00" style="width:100px;text-align:right;" required></td>' +
+        '<td><select data-field="currency" style="width:78px;">' +
+          '<option value="CZK"' + (r.currency === 'CZK' ? ' selected' : '') + '>CZK</option>' +
+          '<option value="EUR"' + (r.currency === 'EUR' ? ' selected' : '') + '>EUR</option>' +
+          '<option value="USD"' + (r.currency === 'USD' ? ' selected' : '') + '>USD</option>' +
+        '</select></td>' +
+        '<td><select data-field="status" style="width:110px;">' +
+          '<option value="paid"' + (r.status === 'paid' ? ' selected' : '') + '>zaplaceno</option>' +
+          '<option value="sent"' + (r.status === 'sent' ? ' selected' : '') + '>vystaveno</option>' +
+          '<option value="draft"' + (r.status === 'draft' ? ' selected' : '') + '>návrh</option>' +
+        '</select></td>' +
+        '<td><button type="button" class="button" data-remove="' + idx + '" title="Odebrat">×</button></td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  async function handleFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []).filter(function(f) {
+      return f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf';
+    });
+    if (files.length === 0) return;
+    if (importError) importError.hidden = true;
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      if (parseStatus) {
+        parseStatus.textContent = 'Načítám PDF ' + (i + 1) + ' / ' + files.length + ': ' + f.name + '…';
+        parseStatus.className = 'ares-msg';
+        parseStatus.hidden = false;
+      }
+      try {
+        var b64 = await readAsBase64(f);
+        var res = await fetch('/api/import/parse', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ filename: f.name, contentBase64: b64 })
+        });
+        var data = await res.json();
+        if (!res.ok) {
+          rows.push({
+            filename: f.name,
+            issued: '',
+            due: '',
+            originalNumber: '',
+            variableSymbol: '',
+            clientName: '',
+            clientIco: '',
+            amount: '',
+            currency: '${h(view.defaultCurrency)}',
+            description: 'Importováno z ' + f.name,
+            status: 'paid',
+            warnings: [data.error || 'Nepodařilo se přečíst PDF.']
+          });
+        } else {
+          data.status = 'paid';
+          rows.push(data);
+        }
+      } catch (e) {
+        rows.push({
+          filename: f.name,
+          issued: '',
+          due: '',
+          originalNumber: '',
+          variableSymbol: '',
+          clientName: '',
+          clientIco: '',
+          amount: '',
+          currency: '${h(view.defaultCurrency)}',
+          description: 'Importováno z ' + f.name,
+          status: 'paid',
+          warnings: ['Chyba při zpracování souboru.']
+        });
+      }
+    }
+    if (parseStatus) {
+      parseStatus.textContent = 'Zpracováno ' + files.length + ' PDF.';
+      parseStatus.className = 'ares-msg ok';
+    }
+    renderRows();
+  }
+
+  if (dropzone && fileInput) {
+    dropzone.addEventListener('click', function() { fileInput.click(); });
+    dropzone.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+    });
+    dropzone.addEventListener('dragover', function(e) {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', function() {
+      dropzone.classList.remove('dragover');
+    });
+    dropzone.addEventListener('drop', function(e) {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', function() {
+      if (fileInput.files) handleFiles(fileInput.files);
+      fileInput.value = '';
+    });
+  }
+
+  if (importRows) {
+    importRows.addEventListener('input', function(e) {
+      var target = e.target;
+      var tr = target && target.closest ? target.closest('tr') : null;
+      if (!tr) return;
+      var idx = Number(tr.getAttribute('data-idx'));
+      var field = target.getAttribute('data-field');
+      if (rows[idx] && field) rows[idx][field] = target.value;
+    });
+    importRows.addEventListener('change', function(e) {
+      var target = e.target;
+      var tr = target && target.closest ? target.closest('tr') : null;
+      if (!tr) return;
+      var idx = Number(tr.getAttribute('data-idx'));
+      var field = target.getAttribute('data-field');
+      if (rows[idx] && field) rows[idx][field] = target.value;
+    });
+    importRows.addEventListener('click', function(e) {
+      var btn = e.target && e.target.closest ? e.target.closest('[data-remove]') : null;
+      if (!btn) return;
+      var idx = Number(btn.getAttribute('data-remove'));
+      rows.splice(idx, 1);
+      renderRows();
+    });
+  }
+
+  if (commitBtn) {
+    commitBtn.addEventListener('click', async function() {
+      if (rows.length === 0) return;
+      if (importError) importError.hidden = true;
+      var origText = commitBtn.textContent;
+      commitBtn.disabled = true;
+      commitBtn.textContent = 'Importuji…';
+      try {
+        var res = await fetch('/api/import/commit', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ items: rows })
+        });
+        var data = await res.json();
+        if (!res.ok) {
+          if (importError) {
+            importError.textContent = data.error || 'Import selhal.';
+            importError.hidden = false;
+          }
+          return;
+        }
+        if (data.errors && data.errors.length > 0) {
+          var failedNames = {};
+          data.errors.forEach(function(err) { failedNames[err.filename] = err.error; });
+          rows = rows.filter(function(r) { return Boolean(failedNames[r.filename]); });
+          rows.forEach(function(r) { r.warnings = [failedNames[r.filename]]; });
+          renderRows();
+          if (importError) {
+            importError.textContent = 'Importováno ' + (data.imported ? data.imported.length : 0) + ', chyby u ' + data.errors.length + ' položek.';
+            importError.hidden = false;
+          }
+          return;
+        }
+        window.location.href = '/';
+      } catch (e) {
+        if (importError) {
+          importError.textContent = 'Import selhal.';
+          importError.hidden = false;
+        }
+      } finally {
+        commitBtn.disabled = false;
+        commitBtn.textContent = origText;
+      }
+    });
+  }
+})();
+</script>`;
+
+  return layout({
+    title: `${view.mark} · Importovat PDF`,
+    active: 'invoices',
+    mark: view.mark,
+    body,
+    footer: `<span>${h(view.root)}</span><span>import PDF</span>`,
+    ...(view.writable === true ? { writable: true } : {}),
+    ...(view.authenticated === true ? { authenticated: true } : {}),
+    ...(view.username ? { username: view.username } : {}),
+  });
 }

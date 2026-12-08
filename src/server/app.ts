@@ -38,6 +38,7 @@ import {
   type Store,
 } from '../invoice/store';
 import { draftInvoice } from '../invoice/draft';
+import { extractPdfText, parseInvoiceText } from '../invoice/pdf-import';
 import {
   deleteInvoice,
   setInvoiceStatus,
@@ -77,6 +78,7 @@ import {
   dashboardPage,
   detailPage,
   formatterFor,
+  importPage,
   listPage,
   loginPage,
   newInvoicePage,
@@ -676,6 +678,123 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       }
       return reply.code(502).send({ error: 'Nepodařilo se načíst údaje z ARES.' });
     }
+  });
+
+  app.get('/invoices/import', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
+    return html(
+      reply,
+      importPage({
+        mark: markOf(activeStore),
+        root: activeStore.root,
+        defaultCurrency: activeStore.profile.defaults.currency,
+        writable: true,
+        ...authView(req),
+      }),
+    );
+  });
+
+  app.post('/api/import/parse', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
+    const payload = (req.body ?? {}) as { filename?: string; contentBase64?: string };
+    const filename = String(payload.filename ?? 'faktura.pdf').trim() || 'faktura.pdf';
+    const b64 = String(payload.contentBase64 ?? '').trim();
+    if (!b64) {
+      return reply.code(400).send({ error: 'Soubor PDF je prázdný.' });
+    }
+    try {
+      const bytes = Buffer.from(b64, 'base64');
+      const text = await extractPdfText(new Uint8Array(bytes));
+      const parsed = parseInvoiceText(text, filename, {
+        ...(activeStore.profile.issuer.ico ? { issuerIco: activeStore.profile.issuer.ico } : {}),
+      });
+      return reply.send(parsed);
+    } catch (err) {
+      return reply.code(400).send({
+        error: `Nepodařilo se přečíst PDF (${filename}): ${(err as Error).message}`,
+      });
+    }
+  });
+
+  app.post('/api/import/commit', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
+    const payload = (req.body ?? {}) as {
+      items?: Array<{
+        filename?: string;
+        issued?: string;
+        due?: string;
+        originalNumber?: string;
+        variableSymbol?: string;
+        clientName?: string;
+        clientIco?: string;
+        amount?: string;
+        currency?: string;
+        description?: string;
+        status?: string;
+      }>;
+    };
+    const items = Array.isArray(payload.items) ? payload.items : [];
+    if (items.length === 0) {
+      return reply.code(400).send({ error: 'Nejsou vybrány žádné faktury k importu.' });
+    }
+
+    const imported: Array<{ number: string; client: string; total: string }> = [];
+    const errors: Array<{ filename: string; error: string }> = [];
+
+    await serial(async () => {
+      for (const row of items) {
+        const filename = String(row.filename ?? 'faktura.pdf');
+        try {
+          const issued = String(row.issued ?? '').trim();
+          const clientName = String(row.clientName ?? '').trim();
+          const amount = String(row.amount ?? '').trim().replace(',', '.');
+          const currency = (String(row.currency ?? activeStore.profile.defaults.currency).trim() || 'CZK').toUpperCase();
+          const description = String(row.description ?? '').trim() || `Importováno z ${filename}`;
+          const status = row.status === 'sent' || row.status === 'draft' || row.status === 'overdue' ? row.status : 'paid';
+          const origNum = String(row.originalNumber ?? '').trim();
+          const vs = String(row.variableSymbol ?? '').trim();
+          const ico = String(row.clientIco ?? '').trim();
+          const due = String(row.due ?? '').trim();
+
+          const validSchemaNumber = /^\d{4}-\d{4,}[CP]?$/.test(origNum) && !findDocument(activeStore.root, origNum);
+          const notes: string[] = [];
+          if (origNum && !validSchemaNumber) {
+            notes.push(`Importováno z PDF (původní č. ${origNum})`);
+          }
+
+          const res = draftInvoice(activeStore, {
+            ...(validSchemaNumber ? { number: origNum } : {}),
+            issued,
+            ...(due ? { due } : {}),
+            currency,
+            ...(vs ? { variable_symbol: vs } : {}),
+            client: {
+              name: clientName,
+              ...(ico ? { ico } : {}),
+              address: [],
+            },
+            items: [
+              {
+                description,
+                qty: '1',
+                unit_price: amount,
+              },
+            ],
+            ...(notes.length > 0 ? { notes } : {}),
+            status,
+            write: true,
+          });
+          imported.push({ number: res.number, client: clientName, total: res.total });
+        } catch (err) {
+          errors.push({ filename, error: (err as Error).message });
+        }
+      }
+    });
+
+    return reply.send({ imported, errors });
   });
 
   app.get('/invoices/new', async (req, reply) => {

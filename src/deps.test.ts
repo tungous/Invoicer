@@ -48,7 +48,7 @@ function packageOf(specifier: string): string | undefined {
 describe('the production image', () => {
   it('declares every package the source imports as a runtime dependency', () => {
     const imported = new Set<string>();
-    const pattern = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g;
+    const pattern = /(?:^|[\s;{}()])(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/gm;
 
     for (const file of sourceFiles(join(ROOT, 'src'))) {
       for (const match of readFileSync(file, 'utf8').matchAll(pattern)) {
