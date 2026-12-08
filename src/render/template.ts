@@ -8,7 +8,10 @@ import { paymentOf, type LoadedProfile, type Profile } from '../core/profile';
 import type { Invoice } from '../core/schema';
 import { computeTotals } from '../core/totals';
 import { buildSpaydString, generateQrDataUri } from '../export/spayd';
-import { escapeHtml } from './html';
+import { escapeHtml, sheetHtml } from './html';
+import { metrics } from '../layout/metrics';
+import { renderPages } from '../layout/sheet';
+import { toSheetModel } from './model';
 import { assetRoots, loadAsset } from './logo';
 
 export interface TemplateLineItem {
@@ -838,4 +841,43 @@ export function renderInvoiceTemplateHtml(invoice: Invoice, profile: LoadedProfi
     }
   }
   return null;
+}
+
+/**
+ * Render an HTML document suitable for live iframe preview across all template modes,
+ * including `sheet` and PDF-background `illustrator` templates.
+ */
+export function renderInvoicePreviewHtml(invoice: Invoice, profile: LoadedProfile): string {
+  const custom = renderInvoiceTemplateHtml(invoice, profile);
+  if (custom !== null) return custom;
+
+  if (profile.print.template === 'illustrator' && profile.print.template_file) {
+    const ctx = buildTemplateContext(invoice, profile);
+    const font = customFontCss(profile);
+    return modernInvoiceHtml(ctx, {
+      accent: profile.print.template_accent,
+      offsetMm: profile.print.template_offset_mm,
+      hideHeader: true,
+      fontCss: font.css,
+      fontFamily: font.family,
+    });
+  }
+
+  const m = metrics({
+    W: profile.print.cols,
+    H: profile.print.rows,
+    pad: profile.print.pad,
+    textWrap: profile.print.text_wrap,
+  });
+  const model = toSheetModel(invoice, profile, m);
+  const pages = renderPages(model, m);
+  return sheetHtml(pages, m, {
+    print: profile.print,
+    lang: invoice.lang,
+    docTitle: invoice.number,
+    issuerName: profile.issuer.name || profile.issuer.legal_name,
+    ...(model.logo ? { logo: model.logo } : {}),
+    ...(model.qrPayment ? { qrPayment: model.qrPayment } : {}),
+    paymentHeader: model.payment.header,
+  });
 }

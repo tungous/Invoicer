@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays } from '../core/dates';
 import { DEMO_PROFILE } from '../core/demo';
 import { parseInvoice } from '../core/schema';
-import { openStore, writeDocument, type Store } from '../invoice/store';
+import { openStore, recordSummaries, writeDocument, type Store } from '../invoice/store';
 import { parseInvoiceDocument } from '../render/markdown';
 import { buildApp } from './app';
 
@@ -822,6 +822,53 @@ describe('dashboard password authentication', () => {
     } finally {
       await multiApp.close();
       rmSync(rootB, { recursive: true, force: true });
+    }
+  });
+
+  it('exports filtered invoices as CSV and ZIP accountant pack', async () => {
+    const csvRes = await app.inject({
+      method: 'GET',
+      url: '/invoices/export.csv?year=2026&period=all',
+    });
+    expect(csvRes.statusCode).toBe(200);
+    expect(csvRes.headers['content-type']).toContain('text/csv');
+    expect(csvRes.body).toContain('2026-0001');
+    expect(csvRes.body).toContain('Číslo dokladu;Typ;Stav');
+
+    const zipRes = await app.inject({
+      method: 'GET',
+      url: '/invoices/export.zip?year=2026&period=all',
+    });
+    expect(zipRes.statusCode).toBe(200);
+    expect(zipRes.headers['content-type']).toContain('application/zip');
+    expect(zipRes.rawPayload.readUInt32LE(0)).toBe(0x04034b50);
+  });
+
+  it('renders live invoice preview HTML without writing to disk', async () => {
+    const writableApp = buildApp({ store, now: NOW, writable: true });
+    try {
+      const before = recordSummaries(store.root).records.length;
+      const res = await writableApp.inject({
+        method: 'POST',
+        url: '/api/invoices/preview',
+        headers: { 'content-type': 'application/json' },
+        payload: JSON.stringify({
+          issued: '10/11/2026',
+          currency: 'CZK',
+          lang: 'cs',
+          client_name: 'Náhledový klient s.r.o.',
+          item_1_description: 'Vývoj aplikace',
+          item_1_qty: '2',
+          item_1_price: '2500',
+        }),
+      });
+      expect(res.statusCode).toBe(200);
+      const data = res.json();
+      expect(data.html).toContain('Náhledový klient s.r.o.');
+      expect(data.totalDisplay).toContain('5');
+      expect(recordSummaries(store.root).records.length).toBe(before);
+    } finally {
+      await writableApp.close();
     }
   });
 });

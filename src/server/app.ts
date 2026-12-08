@@ -20,17 +20,20 @@ import { parse as parseQuery } from 'node:querystring';
 import { parse as parseYaml, stringify as toYaml } from 'yaml';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { AresLookupError, lookupAres } from '../core/ares';
-import { isoToday, parseIsoDate } from '../core/dates';
+import { addDays, isoToday, parseIsoDate } from '../core/dates';
 import { dec, decToFixed, decToMinor, fromMinor } from '../core/money';
 import { variableSymbol } from '../core/numbering';
 import { parseProfile, paymentOf } from '../core/profile';
+import { parseInvoice } from '../core/schema';
 import { computeTotals } from '../core/totals';
 import { isdocXml } from '../export/isdoc';
+import { buildAccountantPack, type ExportFilter, type ExportPeriod } from '../export/pack';
 import { buildSpaydString, generateQrDataUri } from '../export/spayd';
 import { clientDirectory, findClient } from '../invoice/clients';
 import { buildChartSeries, dashboard as buildDashboard } from '../invoice/summary';
 import {
   findDocument,
+  invoiceTotals,
   isdocPathFor,
   nextNumberFor,
   pdfPathFor,
@@ -49,7 +52,7 @@ import {
 import { fontFaceCss } from '../render/fonts';
 import { checkParsedDocument, extractSheet, parseInvoiceDocument } from '../render/markdown';
 import { invoicePdf } from '../render/pdf';
-import { renderInvoiceTemplateHtml } from '../render/template';
+import { renderInvoicePreviewHtml, renderInvoiceTemplateHtml } from '../render/template';
 import { APP_ROOT, assetRoots, loadAsset } from '../render/logo';
 import {
   buildDraft,
@@ -525,6 +528,53 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     );
   });
 
+  function parseExportFilter(query: Record<string, string | undefined>): ExportFilter {
+    const rawPeriod = query.period;
+    const period: ExportPeriod =
+      rawPeriod === 'month' || rawPeriod === 'quarter' || rawPeriod === 'custom' ? rawPeriod : 'all';
+    const year = query.year && /^\d{4}$/.test(query.year) ? Number(query.year) : undefined;
+    const month = query.month && /^\d{1,2}$/.test(query.month) ? Number(query.month) : undefined;
+    const quarter = query.quarter && /^[1-4]$/.test(query.quarter) ? Number(query.quarter) : undefined;
+    const from = query.from && /^\d{4}-\d{2}-\d{2}$/.test(query.from) ? query.from : undefined;
+    const to = query.to && /^\d{4}-\d{2}-\d{2}$/.test(query.to) ? query.to : undefined;
+    const status = query.status && (STATUSES as readonly string[]).includes(query.status) ? query.status : undefined;
+    return {
+      period,
+      ...(year !== undefined ? { year } : {}),
+      ...(month !== undefined ? { month } : {}),
+      ...(quarter !== undefined ? { quarter } : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+      ...(status ? { status } : {}),
+    };
+  }
+
+  app.get('/invoices/export.csv', async (req, reply) => {
+    const activeStore = reqStore(req);
+    const filter = parseExportFilter((req.query ?? {}) as Record<string, string | undefined>);
+    const pack = await buildAccountantPack(activeStore, filter, {
+      includePdf: false,
+      includeIsdoc: false,
+    });
+    return reply
+      .type('text/csv; charset=utf-8')
+      .header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${pack.filenameBase}.csv`)}`)
+      .send(pack.csv);
+  });
+
+  app.get('/invoices/export.zip', async (req, reply) => {
+    const activeStore = reqStore(req);
+    const filter = parseExportFilter((req.query ?? {}) as Record<string, string | undefined>);
+    const pack = await buildAccountantPack(activeStore, filter, {
+      includePdf: true,
+      includeIsdoc: true,
+    });
+    return reply
+      .type('application/zip')
+      .header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${pack.filenameBase}.zip`)}`)
+      .send(pack.zip);
+  });
+
   app.get('/clients', async (req, reply) => {
     const activeStore = reqStore(req);
     const { clients, issues } = clientDirectory(activeStore.root);
@@ -804,6 +854,70 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     });
 
     return reply.send({ imported, errors });
+  });
+
+  app.post('/api/invoices/preview', async (req, reply) => {
+    if (!writable) return readonly(reply);
+    const activeStore = reqStore(req);
+    const raw = readFormBody((req.body ?? {}) as Record<string, unknown>);
+    const previewNumber = raw._preview_number?.trim() ?? '';
+    const values: FormValues = { ...raw };
+    delete values._preview_number;
+
+    const normalizedIssued = normalizeDate(values.issued ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(normalizedIssued)) {
+      values.issued = isoToday();
+    }
+    if (!values.client_name?.trim()) {
+      values.client_name = 'Název odběratele';
+    }
+    if (itemRowsUsed(values) === 0 || !values.item_1_description?.trim()) {
+      values.item_1_description = values.item_1_description?.trim() || 'Položka faktury';
+      values.item_1_qty = values.item_1_qty?.trim() || '1';
+      values.item_1_price = values.item_1_price?.trim() || '0';
+    }
+
+    const built = buildDraft(values);
+    if (!built.ok) {
+      return reply.code(400).send({ error: built.errors.join(' ') });
+    }
+
+    const input = built.input;
+    const number = previewNumber || nextNumber(activeStore, input.issued);
+    const due = input.due ?? addDays(input.issued, activeStore.profile.defaults.due_days);
+    const duzp = input.duzp ?? input.issued;
+    const lang = input.lang ?? activeStore.profile.defaults.lang;
+    const currency = input.currency ?? activeStore.profile.defaults.currency;
+    const type = input.type ?? 'invoice';
+    const status = input.status ?? 'draft';
+
+    try {
+      const base = parseInvoice({
+        number,
+        type,
+        status,
+        lang,
+        currency,
+        issued: input.issued,
+        due,
+        duzp,
+        variable_symbol: input.variable_symbol ?? variableSymbol(number),
+        client: input.client,
+        items: input.items,
+        ...(input.payment ? { payment: input.payment } : {}),
+        ...(input.notes ? { notes: input.notes } : {}),
+      });
+      const invoice = parseInvoice({
+        ...base,
+        payment: paymentOf(base, activeStore.profile),
+      });
+      const totals = invoiceTotals(invoice);
+      const totalDisplay = formatterFor(invoice.currency)(decToMinor(dec(totals.total), 2));
+      const previewHtml = renderInvoicePreviewHtml(invoice, activeStore.profile);
+      return reply.send({ html: previewHtml, totalDisplay, number: invoice.number });
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
   });
 
   app.get('/invoices/new', async (req, reply) => {

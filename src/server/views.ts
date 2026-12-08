@@ -785,6 +785,81 @@ button.primary:hover { opacity: 0.9; }
   color: var(--bg);
   font-weight: 600;
 }
+.export-panel {
+  margin-bottom: 16px;
+}
+.export-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.editor-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(380px, 0.85fr);
+  gap: 20px;
+  align-items: start;
+}
+.preview-pane {
+  position: sticky;
+  top: 16px;
+}
+.preview-card {
+  padding: 14px;
+}
+.preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.preview-head h2 {
+  margin: 0;
+}
+.preview-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.preview-total {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.preview-stage {
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  background: #ffffff;
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  position: relative;
+}
+.preview-stage iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 794px;
+  height: 1123px;
+  border: 0;
+  transform-origin: top left;
+  background: #ffffff;
+}
+@media (max-width: 1100px) {
+  .editor-split {
+    grid-template-columns: 1fr;
+  }
+  .preview-pane {
+    position: static;
+  }
+}
 `;
 
 export interface LayoutOptions {
@@ -1476,6 +1551,20 @@ export function listPage(view: ListView): string {
     )
     .join('');
 
+  const currentYear = view.year ?? new Date().getFullYear();
+  const exportYears = view.years.length ? view.years : [currentYear];
+  const yearOptions = exportYears
+    .map((y) => `<option value="${y}"${y === currentYear ? ' selected' : ''}>${y}</option>`)
+    .join('');
+  const monthNames = [
+    '1 — Leden', '2 — Únor', '3 — Březen', '4 — Duben',
+    '5 — Květen', '6 — Červen', '7 — Červenec', '8 — Srpen',
+    '9 — Září', '10 — Říjen', '11 — Listopad', '12 — Prosinec',
+  ];
+  const monthOptions = monthNames
+    .map((label, idx) => `<option value="${idx + 1}"${idx === new Date().getMonth() ? ' selected' : ''}>${h(label)}</option>`)
+    .join('');
+
   const body = `
 <h1>Faktury</h1>
 <p class="sub">${view.records.length} položek</p>
@@ -1483,9 +1572,65 @@ export function listPage(view: ListView): string {
   <div class="segmented" role="navigation" aria-label="Filtr stavu">${filters}</div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
     <input type="search" class="data-table-search" data-table-search="invoices-table" placeholder="Hledat odběratele nebo číslo..." aria-label="Hledat faktury">
+    <button type="button" id="export-toggle-btn" class="button">Export pro účetní</button>
     ${view.writable === true ? '<a href="/invoices/import" class="button">Importovat PDF</a>' : ''}
   </div>
 </div>
+<section id="export-panel" class="panel export-panel" hidden>
+  <h2 style="margin-top:0;">Export pro účetní (ZIP + CSV)</h2>
+  <p class="hint" style="margin-top:0;margin-bottom:12px;">Stáhne archiv s přehledem <span class="mono">faktury-prehled.csv</span>, PDF doklady a ISDOC soubory pro vybrané období.</p>
+  <div class="export-grid">
+    <div class="field">
+      <label for="exp-period">Období</label>
+      <select id="exp-period">
+        <option value="all">Celý rok</option>
+        <option value="month">Měsíc</option>
+        <option value="quarter">Čtvrtletí</option>
+        <option value="custom">Vlastní rozsah</option>
+      </select>
+    </div>
+    <div class="field" id="exp-year-wrap">
+      <label for="exp-year">Rok</label>
+      <select id="exp-year">${yearOptions}</select>
+    </div>
+    <div class="field" id="exp-month-wrap" hidden>
+      <label for="exp-month">Měsíc</label>
+      <select id="exp-month">${monthOptions}</select>
+    </div>
+    <div class="field" id="exp-quarter-wrap" hidden>
+      <label for="exp-quarter">Čtvrtletí</label>
+      <select id="exp-quarter">
+        <option value="1">Q1 (leden–březen)</option>
+        <option value="2">Q2 (duben–červen)</option>
+        <option value="3">Q3 (červenec–září)</option>
+        <option value="4">Q4 (říjen–prosinec)</option>
+      </select>
+    </div>
+    <div class="field" id="exp-from-wrap" hidden>
+      <label for="exp-from">Od</label>
+      <input type="date" id="exp-from">
+    </div>
+    <div class="field" id="exp-to-wrap" hidden>
+      <label for="exp-to">Do</label>
+      <input type="date" id="exp-to">
+    </div>
+    <div class="field">
+      <label for="exp-status">Stav</label>
+      <select id="exp-status">
+        <option value="">Všechny stavy</option>
+        <option value="paid">zaplaceno</option>
+        <option value="sent">vystaveno</option>
+        <option value="overdue">po splatnosti</option>
+        <option value="draft">návrh</option>
+        <option value="void">storno</option>
+      </select>
+    </div>
+  </div>
+  <div class="actions" style="margin-top:14px;">
+    <a id="exp-zip-link" class="primary button" href="/invoices/export.zip">Stáhnout ZIP (PDF + ISDOC + CSV)</a>
+    <a id="exp-csv-link" class="button" href="/invoices/export.csv">Stáhnout pouze CSV</a>
+  </div>
+</section>
 <section class="panel">
 ${
   rows
@@ -1493,7 +1638,55 @@ ${
     : '<div class="empty">Žádné faktury.</div>'
 }
 </section>
-${issueList(view.issues)}`;
+${issueList(view.issues)}
+<script>
+(function() {
+  var btn = document.getElementById('export-toggle-btn');
+  var panel = document.getElementById('export-panel');
+  if (!btn || !panel) return;
+  btn.addEventListener('click', function() {
+    panel.hidden = !panel.hidden;
+  });
+
+  var periodEl = document.getElementById('exp-period');
+  var yearEl = document.getElementById('exp-year');
+  var monthEl = document.getElementById('exp-month');
+  var quarterEl = document.getElementById('exp-quarter');
+  var fromEl = document.getElementById('exp-from');
+  var toEl = document.getElementById('exp-to');
+  var statusEl = document.getElementById('exp-status');
+  var zipLink = document.getElementById('exp-zip-link');
+  var csvLink = document.getElementById('exp-csv-link');
+
+  function syncExportUi() {
+    var p = periodEl.value;
+    document.getElementById('exp-year-wrap').hidden = p === 'custom';
+    document.getElementById('exp-month-wrap').hidden = p !== 'month';
+    document.getElementById('exp-quarter-wrap').hidden = p !== 'quarter';
+    document.getElementById('exp-from-wrap').hidden = p !== 'custom';
+    document.getElementById('exp-to-wrap').hidden = p !== 'custom';
+
+    var params = new URLSearchParams();
+    params.set('period', p);
+    if (p !== 'custom' && yearEl.value) params.set('year', yearEl.value);
+    if (p === 'month') params.set('month', monthEl.value);
+    if (p === 'quarter') params.set('quarter', quarterEl.value);
+    if (p === 'custom') {
+      if (fromEl.value) params.set('from', fromEl.value);
+      if (toEl.value) params.set('to', toEl.value);
+    }
+    if (statusEl.value) params.set('status', statusEl.value);
+    var qs = '?' + params.toString();
+    zipLink.href = '/invoices/export.zip' + qs;
+    csvLink.href = '/invoices/export.csv' + qs;
+  }
+
+  [periodEl, yearEl, monthEl, quarterEl, fromEl, toEl, statusEl].forEach(function(el) {
+    el.addEventListener('change', syncExportUi);
+  });
+  syncExportUi();
+})();
+</script>`;
 
   return layout({
     title: `${APP_NAME} · Faktury`,
@@ -1919,7 +2112,8 @@ export function newInvoicePage(view: NewInvoiceView): string {
 
 ${problems}
 
-<form method="post" action="${action}">
+<div class="editor-split">
+<form id="invoice-editor-form" method="post" action="${action}" data-preview-number="${h(number)}">
   <section class="panel">
     <h2>Doklad</h2>
     <div class="grid cols-4">
@@ -1994,6 +2188,21 @@ ${problems}
     <a class="button" href="${editing ? `/invoices/${encodeURIComponent(number)}` : '/invoices'}">Zrušit</a>
   </div>
 </form>
+<aside class="preview-pane" aria-label="Náhled faktury">
+  <section class="panel preview-card">
+    <div class="preview-head">
+      <h2>Náhled dokladu</h2>
+      <div class="preview-meta">
+        <span id="preview-status" class="dim" style="font-size:12px;">Načítám…</span>
+        <span id="preview-total" class="preview-total">—</span>
+      </div>
+    </div>
+    <div id="preview-stage" class="preview-stage">
+      <iframe id="preview-frame" sandbox="allow-same-origin" title="Náhled faktury"></iframe>
+    </div>
+  </section>
+</aside>
+</div>
 <script>
 (function() {
   const MONTHS_CS = ['Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen', 'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'];
@@ -2130,6 +2339,68 @@ ${problems}
       closePopup();
     }
   });
+
+  // Live split-screen A4 preview
+  const editorForm = document.getElementById('invoice-editor-form');
+  const previewStage = document.getElementById('preview-stage');
+  const previewFrame = document.getElementById('preview-frame');
+  const previewTotal = document.getElementById('preview-total');
+  const previewStatus = document.getElementById('preview-status');
+
+  function fitPreviewFrame() {
+    if (!previewStage || !previewFrame) return;
+    const scale = previewStage.clientWidth / 794;
+    previewFrame.style.transform = 'scale(' + scale + ')';
+  }
+
+  if (previewStage && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(fitPreviewFrame).observe(previewStage);
+    fitPreviewFrame();
+  }
+
+  let previewTimer = null;
+  let previewSeq = 0;
+
+  async function refreshPreview() {
+    if (!editorForm || !previewFrame) return;
+    const seq = ++previewSeq;
+    if (previewStatus) previewStatus.textContent = 'Aktualizuji…';
+    const payload = { _preview_number: editorForm.getAttribute('data-preview-number') || '' };
+    const fd = new FormData(editorForm);
+    fd.forEach((value, key) => {
+      payload[key] = typeof value === 'string' ? value : '';
+    });
+    try {
+      const res = await fetch('/api/invoices/preview', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok || seq !== previewSeq) {
+        if (previewStatus && seq === previewSeq) previewStatus.textContent = 'Nelze zobrazit';
+        return;
+      }
+      const data = await res.json();
+      if (seq !== previewSeq) return;
+      previewFrame.srcdoc = data.html || '';
+      if (previewTotal && data.totalDisplay) previewTotal.textContent = data.totalDisplay;
+      if (previewStatus) previewStatus.textContent = 'Živý náhled';
+      fitPreviewFrame();
+    } catch {
+      if (previewStatus && seq === previewSeq) previewStatus.textContent = 'Chyba náhledu';
+    }
+  }
+
+  function schedulePreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(refreshPreview, 250);
+  }
+
+  if (editorForm) {
+    editorForm.addEventListener('input', schedulePreview);
+    editorForm.addEventListener('change', schedulePreview);
+    refreshPreview();
+  }
 })();
 </script>
 ${aresLookupScript({
