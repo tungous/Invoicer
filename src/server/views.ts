@@ -159,7 +159,7 @@ a { color: var(--fg); text-decoration: none; transition: color 0.15s ease; }
 a, button, select { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 input, textarea { -webkit-tap-highlight-color: transparent; caret-color: var(--fg); }
 a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,0.35); }
-.wrap { width: 100%; padding: 24px 28px 80px; }
+.wrap { width: 100%; flex: 1; padding: 24px 28px 24px; }
 .dim { color: var(--dim); }
 .faint { color: var(--faint); }
 .amount { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -276,7 +276,7 @@ header.topbar {
   body[data-sidebar="collapsed"] .sidebar-group-label,
   body[data-sidebar="collapsed"] .sidebar-link span { opacity: 1; pointer-events: auto; }
   header.topbar { padding: 10px 14px; height: 50px; }
-  .wrap { padding: 14px 12px 56px; }
+  .wrap { padding: 14px 12px 20px; }
   .panel { padding: 13px 13px; border-radius: 10px; }
   h1, .detail-total { font-size: 19px; }
   h2 { font-size: 12.5px; margin-bottom: 10px; }
@@ -299,7 +299,7 @@ header.topbar {
   form label { font-size: 11px; }
   form .hint { font-size: 11.5px; }
   form input, form textarea { font-size: 16px; }
-  footer { font-size: 11px; margin-top: 28px; }
+  footer { font-size: 11px; padding: 10px 12px; min-height: 44px; }
   .datepicker-popup { max-width: calc(100vw - 28px); }
   form table.items thead { display: none; }
   form table.items, form table.items tbody { display: block; width: 100%; }
@@ -347,9 +347,10 @@ p.sub { margin: 0 0 22px; color: var(--dim); font-size: 13.5px; }
 }
 
 .grid { display: grid; gap: 16px; margin-top: 16px; }
+.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 820px) { .cols-4, .cols-2 { grid-template-columns: 1fr; } }
+@media (max-width: 820px) { .cols-4, .cols-3, .cols-2 { grid-template-columns: 1fr; } }
 
 .panel {
   border: 1px solid var(--line);
@@ -644,8 +645,8 @@ pre.ascii b { color: var(--fg); font-weight: 500; }
   box-sizing: border-box;
 }
 .status-form select:focus { outline: 0; border-color: rgba(255, 255, 255, 0.3); }
-footer { margin-top: 38px; padding-top: 14px; border-top: 1px solid var(--line);
-         color: var(--faint); font-size: 12px; font-family: var(--mono); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+footer { margin-top: auto; min-height: 52px; padding: 0 28px; border-top: 1px solid var(--line);
+         color: var(--faint); font-size: 12px; font-family: var(--mono); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .empty { color: var(--dim); padding: 22px 0; font-size: 13.5px; }
 
 /* the write form */
@@ -659,8 +660,11 @@ form input:focus, form select:focus, form textarea:focus {
   outline: 0; border-color: rgba(255, 255, 255, 0.28); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08);
 }
 form textarea { min-height: 74px; resize: vertical; }
-.file-picker { display: flex; align-items: center; gap: 10px; min-height: 38px; }
-.file-btn { flex-shrink: 0; height: 38px; padding: 0 12px; font-size: 13px; gap: 6px; }
+.file-picker {
+  display: flex; align-items: center; gap: 10px; height: 38px;
+  padding: 3px 10px 3px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset);
+}
+.file-btn { flex-shrink: 0; height: 30px; padding: 0 10px; font-size: 12.5px; gap: 5px; border-radius: 6px; }
 .file-status { font-size: 12.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .input-row { display: flex; align-items: stretch; gap: 8px; }
 .input-row input { flex: 1; min-width: 0; }
@@ -886,8 +890,8 @@ try { if (localStorage.getItem('invoicer_sidebar') === 'collapsed') document.bod
     </header>
     <div class="wrap">
       ${opts.body}
-      <footer>${opts.footer}</footer>
     </div>
+    <footer>${opts.footer}</footer>
   </div>
 </div>
 ${logoutDialog}
@@ -1269,7 +1273,7 @@ export function dashboardPage(view: DashboardView): string {
 
   const body = `
 <h1>Přehled</h1>
-<p class="sub">${empty ? 'Zatím žádné faktury.' : `${dashboard.count} faktur v evidenci, stav k ${h(formatDate(dashboard.asOf, 'cs'))}`}</p>
+<p class="sub">${empty ? 'Zatím žádné faktury.' : `${dashboard.count} faktur, ${h(formatDate(dashboard.asOf, 'cs').replace(/\.\s+/g, '.').replace(/\b0(\d)\./g, '$1.'))}`}</p>
 
 <section class="overview-grid">
   <div class="panel summary-card">
@@ -2202,10 +2206,24 @@ ${banner}
         <label for="templateAccent">Akcentová barva</label>
         <input id="templateAccent" name="templateAccent" value="${h(profile.print.template_accent ?? '#18181b')}" placeholder="#18181b">
       </div>
+    </div>
+
+    <div class="grid cols-3" style="margin-top:14px">
       <div class="field">
         <label for="templateFile">Soubor šablony (cesta v datovém adresáři)</label>
         <input id="templateFile" name="templateFile" value="${h(profile.print.template_file ?? '')}" placeholder="templates/invoice-bg.pdf">
       </div>
+      <div class="field">
+        <label for="templateFontFile">Vlastní font (cesta v datovém adresáři)</label>
+        <input id="templateFontFile" name="templateFontFile" value="${h(profile.print.template_font_file ?? '')}" placeholder="templates/MyFont.woff2">
+      </div>
+      <div class="field">
+        <label for="templateLogoFile">Logo v patičce pro Leo Template</label>
+        <input id="templateLogoFile" name="templateLogoFile" value="${h(profile.print.template_logo_file ?? '')}" placeholder="templates/logo.svg">
+      </div>
+    </div>
+
+    <div class="grid cols-3" style="margin-top:14px">
       <div class="field">
         <label for="tplUpload">Nahrát šablonu (.pdf, .svg, .png, .html)</label>
         <div class="file-picker">
@@ -2215,20 +2233,12 @@ ${banner}
         </div>
       </div>
       <div class="field">
-        <label for="templateFontFile">Vlastní font (cesta v datovém adresáři)</label>
-        <input id="templateFontFile" name="templateFontFile" value="${h(profile.print.template_font_file ?? '')}" placeholder="templates/MyFont.woff2">
-      </div>
-      <div class="field">
         <label for="fontUpload">Nahrát font (.woff2, .woff, .ttf, .otf)</label>
         <div class="file-picker">
           <input type="file" id="fontUpload" class="sr-only" accept=".woff2,.woff,.ttf,.otf">
           <label for="fontUpload" class="button file-btn" style="margin:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Vybrat soubor</span></label>
           <span id="fontUploadMsg" class="file-status">Žádný soubor</span>
         </div>
-      </div>
-      <div class="field">
-        <label for="templateLogoFile">Logo v patičce pro Leo Template</label>
-        <input id="templateLogoFile" name="templateLogoFile" value="${h(profile.print.template_logo_file ?? '')}" placeholder="templates/logo.svg">
       </div>
       <div class="field">
         <label for="logoUpload">Nahrát logo (.svg, .png, .jpg)</label>
@@ -2258,7 +2268,6 @@ ${banner}
         <input id="offsetLeft" name="offsetLeft" type="number" step="0.5" value="${offset.left}">
       </div>
     </div>
-    <p class="hint">Tip pro Illustrator / Figmu: pro režim <strong>Leo Template</strong> stačí nahrát jen logo do patičky. Pro <strong>Vlastní podklad</strong> exportujte prázdný hlavičkový papír A4 bez ukázkového textu.</p>
   </section>
 
   <div class="actions" style="margin-top:16px">
